@@ -1,8 +1,10 @@
 package dev.chunkshift.worker;
 
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -21,6 +23,7 @@ public final class ChunkShiftWorker extends JavaPlugin {
     private ArenaManager arena;
     private LoadController load;
     private StateMirror mirror;
+    private CheckpointController checkpoints;
     private TelemetryService telemetry;
     private WorkerHttpServer http;
 
@@ -46,10 +49,11 @@ public final class ChunkShiftWorker extends JavaPlugin {
         load = new LoadController(this, config, arena);
         mirror = new StateMirror(getDataFolder().toPath(), config, new com.google.gson.Gson());
         mirror.start();
+        checkpoints = new CheckpointController(this, config, new com.google.gson.Gson());
         telemetry = new TelemetryService(this, config, arena, load, mirror);
         telemetry.start();
 
-        http = new WorkerHttpServer(this, config, telemetry, load, mirror);
+        http = new WorkerHttpServer(this, config, telemetry, load, mirror, checkpoints);
         try {
             http.start();
         } catch (IOException e) {
@@ -90,6 +94,14 @@ public final class ChunkShiftWorker extends JavaPlugin {
         player.setFireTicks(0);
         player.clearTitle();
         player.sendMessage(arena.objectiveMessage());
+        if (player.getInventory().isEmpty()) {
+            // Small visible starter kit so a migration has something to carry.
+            player.getInventory().addItem(new ItemStack(Material.EMERALD, 3),
+                    new ItemStack(Material.WOODEN_SWORD));
+        }
+        if (checkpoints != null) {
+            checkpoints.applyIfPending(player);
+        }
     }
 
     @Override

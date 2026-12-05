@@ -1,0 +1,36 @@
+ChunkShift interrupted migration rollback test
+==============================================
+
+Label: LOCAL / SINGLE-MACHINE. A fake Worker B status endpoint was running on
+8082 with no Minecraft backend on 25567, so the destination was fresh/stageable
+but the actual transfer had to fail. The real Worker A stayed online.
+
+Before:
+  session MigrateFail: worker-a, ACTIVE, pinned-a
+  inventory: emeraldx3, wooden_swordx1
+
+Action:
+  POST /api/migrate {"player":"MigrateFail","worker":"worker-b"}
+  response: Migration staged and transfer requested.
+
+Destination stage/clear log:
+  STAGED ses-2ae64585f048-1:cdbeb222-8b8d-4d2b-b594-29dcb5806ead
+  CLEARED 4e0ded4d-4591-3e36-8658-0fb12cb54e75
+
+Player chat:
+  [ChunkShift] Checkpoint staged on worker-b; transferring session...
+  [ChunkShift] Migration failed; session stays on worker-a.
+            destination rejected transfer: no reason supplied
+
+After:
+  session MigrateFail: worker-a, ACTIVE, pinned-a
+  inventory: emeraldx3, wooden_swordx1
+  last decision: mode=migrate, selectedWorker=worker-b,
+                 outcome=MIGRATION_FAILED
+
+What this proves:
+- destination is staged before transfer,
+- a failed transfer does not move or disconnect the source session,
+- the staged destination checkpoint is cleared,
+- the source inventory remains intact,
+- the decision log records MIGRATION_FAILED with the reason.

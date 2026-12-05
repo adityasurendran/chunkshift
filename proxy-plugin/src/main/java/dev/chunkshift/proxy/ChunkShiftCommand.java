@@ -51,6 +51,7 @@ final class ChunkShiftCommand implements SimpleCommand {
                 plugin.logger().info("[mode] {} -> {} via command", previous.id(), mode.id());
             }
             case "load" -> load(source, args);
+            case "migrate" -> migrate(source, args);
             case "reset" -> reset(source, args);
             case "decisions" -> decisions(source, args);
             case "export" -> export(source);
@@ -75,6 +76,22 @@ final class ChunkShiftCommand implements SimpleCommand {
         } catch (Exception e) {
             source.sendMessage(Component.text("load failed: " + e.getMessage(), NamedTextColor.RED));
         }
+    }
+
+    private void migrate(CommandSource source, String[] args) {
+        if (args.length < 3) {
+            source.sendMessage(Component.text("usage: /chunkshift migrate <player> <worker-a|worker-b>", NamedTextColor.YELLOW));
+            return;
+        }
+        String playerName = args[1];
+        String worker = args[2];
+        var player = plugin.proxy().getPlayer(playerName).orElse(null);
+        if (player == null) {
+            source.sendMessage(Component.text("Player not online: " + playerName, NamedTextColor.RED));
+            return;
+        }
+        String result = plugin.coordinator().migrate(player, worker);
+        source.sendMessage(Component.text("[migrate] " + result, NamedTextColor.AQUA));
     }
 
     private void reset(CommandSource source, String[] args) {
@@ -170,6 +187,7 @@ final class ChunkShiftCommand implements SimpleCommand {
         source.sendMessage(Component.text("/chunkshift status              workers, MSPT, slots, load, last decision", NamedTextColor.GRAY));
         source.sendMessage(Component.text("/chunkshift mode <mode>         adaptive | pinned-a | pinned-b", NamedTextColor.GRAY));
         source.sendMessage(Component.text("/chunkshift load <worker> [mobs] [seconds]", NamedTextColor.GRAY));
+        source.sendMessage(Component.text("/chunkshift migrate <player> <worker>  checkpoint inventory/XP/tags", NamedTextColor.GRAY));
         source.sendMessage(Component.text("/chunkshift reset [worker|all]", NamedTextColor.GRAY));
         source.sendMessage(Component.text("/chunkshift decisions [n]      recent decision log", NamedTextColor.GRAY));
         source.sendMessage(Component.text("/chunkshift export              write JSON + CSV evidence", NamedTextColor.GRAY));
@@ -195,10 +213,13 @@ final class ChunkShiftCommand implements SimpleCommand {
     public List<String> suggest(Invocation invocation) {
         String[] args = invocation.arguments();
         if (args.length <= 1) {
-            return List.of("status", "mode", "load", "reset", "decisions", "export", "help");
+            return List.of("status", "mode", "load", "migrate", "reset", "decisions", "export", "help");
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("mode")) {
             return List.of("adaptive", "pinned-a", "pinned-b");
+        }
+        if (args.length == 3 && args[0].equalsIgnoreCase("migrate")) {
+            return List.of("worker-a", "worker-b");
         }
         if (args.length == 2 && (args[0].equalsIgnoreCase("load") || args[0].equalsIgnoreCase("reset"))) {
             List<String> ids = new ArrayList<>();

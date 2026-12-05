@@ -30,7 +30,9 @@ small Velocity placement plugin and a small Paper worker plugin:
   rolling tick window, with unit tests.
 - **Decentralized evidence:** every worker keeps a full SQLite copy of the
   decision/session history. If the leader laptop is lost, a new proxy recovers
-  the history from any worker. Live sessions are not migrated.
+  the history from any worker. Live sessions are not automatically migrated,
+  but an operator can explicitly checkpoint-migrate one player between
+  identical arenas (`/chunkshift migrate <player> <worker>`).
 
 Existing components are attributed accurately: **Velocity 3.5.1** is the proxy,
 **Paper 1.21.11** is the Minecraft server, and **Mineflayer** is used only for
@@ -104,6 +106,15 @@ makes the benchmark a fair comparison.
 
 Full details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+### Shared-world requirement
+
+ChunkShift intentionally keeps one world per worker. **Do not live-sync Paper
+region files between running servers**; it can corrupt chunks. If you need one
+shared, constantly updating world, use MultiPaper or a single-writer world
+service. Details and migration-vs-world-state boundaries:
+[docs/WORLD_SHARING.md](docs/WORLD_SHARING.md) and
+[docs/MIGRATION.md](docs/MIGRATION.md).
+
 ### Multi-game direction
 
 The scheduler core is game-agnostic; Minecraft is the **verified adapter**.
@@ -144,6 +155,7 @@ chunkshift status
 chunkshift mode adaptive
 chunkshift mode pinned-a
 chunkshift load worker-a 600 60
+chunkshift migrate PlayerName worker-b
 chunkshift reset all
 chunkshift decisions 10
 chunkshift export
@@ -194,6 +206,11 @@ Current verification status:
   `evidence/development-transcripts.md`). Existing B sessions would disconnect;
   this build does not migrate them.
 - Bounded mob load and real MSPT under load: **PASS (single machine, bot)**.
+- Explicit checkpoint migration preserved inventory and moved the session from
+  Worker A to Worker B: **PASS (local, bot)**; see `evidence/migration.txt`.
+- Interrupted migration rollback: **PASS (local, bot)** — destination was
+  stageable but its backend was down; source stayed active, inventory intact,
+  target checkpoint cleared. See `evidence/migration-failure.txt`.
 - Raspberry Pi Worker B and the physical two-machine benchmark: **UNVERIFIED**.
 
 Measured result, same 600-mob load on Worker A, one protocol bot per run,
@@ -276,9 +293,10 @@ MIT. See [LICENSE](LICENSE).
 
 ## Known limits
 
-- Existing sessions are **not** live-migrated in the core build. If a worker
-  dies, its players disconnect. The stretch checkpoint is intentionally out of
-  the judged path unless it is finished and tested.
+- Existing sessions are **not automatically migrated**. If a worker dies, its
+  players disconnect. An explicit operator checkpoint migration exists for
+  inventory/XP/health/progress flags between identical arenas; it does not move
+  world/terrain state and was tested only on the local two-worker setup.
 - A worker can host several sessions in one shared arena. This distributes
   **dungeon sessions across workers**, not a single shared persistent world.
   Players in the disposable test arena are invulnerable so injected hostile
@@ -319,6 +337,7 @@ scripts/              bootstrap, run, stop, status, benchmark wrappers
 configs/              one-machine and two-machine examples
 tools/bench/          Mineflayer end-to-end + benchmark harness
 docs/                 architecture, results, demo/Q&A, two-machine runbook,
-                      decentralized state, multi-game adapters
+                      decentralized state, migration, world-sharing limits,
+                      multi-game adapters
 evidence/             final evidence force-added for judging; new runs ignored
 ```

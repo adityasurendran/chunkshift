@@ -94,8 +94,10 @@ without a run. The design notes are in [ADAPTERS.md](ADAPTERS.md).
 
 **“What about MultiPaper or Folia?”**
 They scale one shared world or one server’s ticking. We distribute independent
-dungeon sessions across machines behind one proxy. Different problem, much
-smaller operational surface.
+dungeon sessions across machines behind one proxy. If you need one shared,
+constantly updated world, MultiPaper is the correct tool; live-syncing Paper
+region files is unsafe. ChunkShift’s checkpoint migration moves the player
+state between identical arenas, not the world.
 
 **“Why not just use the faster laptop?”**
 More capacity, but finite and one failure domain. We report and use each
@@ -103,8 +105,10 @@ worker’s capacity separately; the Pi is the second failure domain and the
 hardware control.
 
 **“Can you move a session people are already playing?”**
-Not in the judged build. Existing sessions stay put; a dead worker disconnects
-its players. Checkpoint migration is scoped, not claimed.
+Yes, explicitly, as a small checkpoint: inventory, XP, health/food, selected
+slot, and progress tags. The destination is staged before transfer; on failure
+the source session stays. We tested `3 emeralds + wooden sword` from A to B.
+This is not terrain/world migration, and it is not automatic failover.
 
 **“How do you stop two players claiming the last slot?”**
 Proxy-side reservation before redirect, synchronized and unit-tested with 32

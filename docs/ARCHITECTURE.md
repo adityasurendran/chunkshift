@@ -302,22 +302,30 @@ TShock telemetry plus the existing Dimensions router; Hytale would use a server
 plugin plus native `referToServer`. Those are documented, not claimed as
 working. See [ADAPTERS.md](ADAPTERS.md).
 
-## 11. Stretch checkpoint (not in the judged path)
+## 11. Explicit checkpoint migration
 
-A small checkpoint could transfer inventory and progress flags between
-otherwise identical arenas:
+A small checkpoint transfers inventory, XP, health/food, selected slot, and
+progress tags between otherwise identical arenas:
 
-1. player requests checkpoint;
-2. proxy creates a session ID and reserves the destination;
-3. destination loads the identical arena and confirms readiness;
-4. checkpoint JSON is written idempotently (session ID as key);
-5. the player is transferred only after readiness;
-6. old session is released after arrival;
-7. an interrupted transfer is tested by killing the destination.
+1. operator runs `/chunkshift migrate <player> <worker>` (or `POST /api/migrate`);
+2. proxy validates the source session and destination freshness/capacity;
+3. proxy reserves the destination and captures the source checkpoint;
+4. destination writes the checkpoint to disk and acknowledges staging;
+5. proxy asks Velocity to transfer the player;
+6. destination applies the checkpoint on join and deletes the staged file;
+7. only after `ServerConnectedEvent` does the proxy update the session record
+   and release the destination reservation.
 
-This was **not** implemented in the core build because live migration is not
-required to demonstrate load-aware placement and would add a second source of
-failure to the demo. The README and final status say so explicitly.
+Failure behavior: a destination kick/timeout clears the staged checkpoint,
+releases the reservation, and leaves the source session active. A staged file
+older than five minutes is discarded so a proxy crash cannot apply an old
+checkpoint to a much later join. The checkpoint is idempotent per file/UUID.
+
+This is **not** world migration. Terrain, mobs, block changes, and world files
+stay on the worker. If the requirement is one shared, constantly updated world,
+use MultiPaper or a single-writer world service; live-syncing Paper region files
+is unsafe. See [MIGRATION.md](MIGRATION.md) and
+[WORLD_SHARING.md](WORLD_SHARING.md).
 
 ## 12. Why not MultiPaper / Folia / one faster laptop?
 
@@ -334,7 +342,7 @@ failure to the demo. The README and final status say so explicitly.
   equal. The Pi adds real session capacity and a second failure domain. The
   benchmark includes a pinned-B control so the Pi's hardware difference is
   visible rather than hidden in an average.
-- **Can you move a session people are already playing?** Not in the core build.
-  A worker loss disconnects its players with a clear message; new sessions avoid
-  the dead worker. The checkpoint stretch goal is the only migration path, and
-  it is not judged unless finished and tested.
+- **Can you move a session people are already playing?** Yes, explicitly, via
+  the small checkpoint path; it moves player state between identical arenas, not
+  terrain. A worker loss still disconnects its players; automatic failover is
+  not claimed.

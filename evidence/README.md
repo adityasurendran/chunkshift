@@ -86,6 +86,8 @@ column shows the same samples for the other worker.
 - A later running-proxy test deleted the local log and rebuilt **21 rows** from
   the worker mirrors via `scripts/state-recover.ps1`.
 - Transcript: `decentralized-state.txt`; design: `../docs/DECENTRALIZED_STATE.md`.
+- Migration success: `migration.txt`; interrupted rollback:
+  `migration-failure.txt`.
 
 Additional development transcripts (not benchmark JSON) are in
 `development-transcripts.md`: transfer retry, two-session distribution, and

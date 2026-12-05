@@ -8,7 +8,10 @@ import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import dev.chunkshift.core.PlacementDecision;
+import dev.chunkshift.core.PlayerCheckpoint;
 import dev.chunkshift.core.WorkerStatus;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
 import java.io.IOException;
@@ -18,8 +21,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 
 /**
@@ -45,18 +51,20 @@ final class WorkerHttpServer {
     private final TelemetryService telemetry;
     private final LoadController load;
     private final StateMirror mirror;
+    private final CheckpointController checkpoints;
     private final Gson gson = new Gson();
 
     private HttpServer server;
     private ExecutorService executor;
 
     WorkerHttpServer(Plugin plugin, WorkerConfig config, TelemetryService telemetry, LoadController load,
-                     StateMirror mirror) {
+                     StateMirror mirror, CheckpointController checkpoints) {
         this.plugin = plugin;
         this.config = config;
         this.telemetry = telemetry;
         this.load = load;
         this.mirror = mirror;
+        this.checkpoints = checkpoints;
     }
 
     void start() throws IOException {
@@ -93,6 +101,7 @@ final class WorkerHttpServer {
                 case "/admin/reset" -> handleReset(exchange);
                 case "/mirror/summary" -> handleMirrorSummary(exchange);
                 case "/mirror/decisions" -> handleMirrorDecisions(exchange);
+                case "/admin/checkpoint" -> handleCheckpoint(exchange);
                 default -> sendJson(exchange, 404, error("not found: " + path));
             }
         } catch (Exception e) {
@@ -190,6 +199,86 @@ final class WorkerHttpServer {
         body.addProperty("scheduled", true);
         body.addProperty("message", "arena reset scheduled on the main thread");
         sendJson(exchange, 202, body);
+    }
+
+    private void handleCheckpoint(HttpExchange exchange) throws IOException {
+        if (!requireToken(exchange)) {
+            return;
+        }
+        if (!requireMethod(exchange, "POST")) {
+            return;
+        }
+        JsonObject body = readObject(exchange);
+        String action = body.has("action") ? body.get("action").getAsString() : "status";
+        try {
+            switch (action) {
+                case "capture" -> {
+                    String playerName = body.has("player") ? body.get("player").getAsString() : "";
+                    String sessionId = body.has("sessionId") ? body.get("sessionId").getAsString() : "unknown";
+                    CompletableFuture<PlayerCheckpoint> future = new CompletableFuture<>();
+                    Bukkit.getScheduler().runTask(plugin, () -> {
+                        Player player = Bukkit.getPlayerExact(playerName);
+                        if (player == null) {
+                            future.completeExceptionally(new IllegalStateException("player not online: " + playerName));
+                            return;
+                        }
+                        try {
+                            future.complete(checkpoints.capture(player, sessionId));
+                        } catch (RuntimeException e) {
+                            future.completeExceptionally(e);
+                        }
+                    });
+                    PlayerCheckpoint checkpoint = future.get(5, TimeUnit.SECONDS);
+                    JsonObject response = new JsonObject();
+                    response.addProperty("ok", true);
+                    response.add("checkpoint", gson.toJsonTree(checkpoint));
+                    sendJson(exchange, 200, response);
+                }
+                case "stage" -> {
+                    JsonElement element = body.get("checkpoint");
+                    if (element == null || !element.isJsonObject()) {
+                        sendJson(exchange, 400, error("checkpoint object required"));
+                        return;
+                    }
+                    PlayerCheckpoint checkpoint = gson.fromJson(element, PlayerCheckpoint.class);
+                    CompletableFuture<Boolean> future = new CompletableFuture<>();
+                    Bukkit.getScheduler().runTask(plugin, () -> future.complete(checkpoints.stage(checkpoint)));
+                    boolean staged = future.get(5, TimeUnit.SECONDS);
+                    JsonObject response = new JsonObject();
+                    response.addProperty("ok", staged);
+                    response.addProperty("staged", staged);
+                    response.addProperty("checkpointId", checkpoint == null ? null : checkpoint.checkpointId);
+                    response.addProperty("player", checkpoint == null ? null : checkpoint.playerName);
+                    sendJson(exchange, staged ? 200 : 400, response);
+                }
+                case "clear" -> {
+                    String raw = body.has("playerUuid") ? body.get("playerUuid").getAsString() : "";
+                    UUID uuid;
+                    try {
+                        uuid = UUID.fromString(raw);
+                    } catch (IllegalArgumentException e) {
+                        sendJson(exchange, 400, error("valid playerUuid required"));
+                        return;
+                    }
+                    CompletableFuture<Boolean> future = new CompletableFuture<>();
+                    Bukkit.getScheduler().runTask(plugin, () -> future.complete(checkpoints.clear(uuid)));
+                    boolean cleared = future.get(5, TimeUnit.SECONDS);
+                    JsonObject response = new JsonObject();
+                    response.addProperty("ok", cleared);
+                    response.addProperty("cleared", cleared);
+                    sendJson(exchange, 200, response);
+                }
+                default -> {
+                    JsonObject response = new JsonObject();
+                    response.addProperty("ok", true);
+                    response.addProperty("pendingCheckpoints", checkpoints.pendingCount());
+                    sendJson(exchange, 200, response);
+                }
+            }
+        } catch (Exception e) {
+            plugin.getLogger().log(Level.WARNING, "Checkpoint request failed", e);
+            sendJson(exchange, 409, error(e.getMessage() == null ? e.toString() : e.getMessage()));
+        }
     }
 
     private void handleMirrorSummary(HttpExchange exchange) throws IOException {

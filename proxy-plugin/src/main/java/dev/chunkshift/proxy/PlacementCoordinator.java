@@ -1,5 +1,6 @@
 package dev.chunkshift.proxy;
 
+import com.google.gson.JsonObject;
 import com.velocitypowered.api.event.player.KickedFromServerEvent;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
@@ -16,6 +17,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.slf4j.Logger;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -103,13 +105,142 @@ final class PlacementCoordinator {
         }
     }
 
+    /**
+     * Operator-initiated checkpoint migration. This is deliberately explicit:
+     * a normal new session is never migrated mid-flight. The destination slot
+     * is reserved, the checkpoint is staged and acknowledged, and only then is
+     * Velocity asked to transfer the player.
+     */
+    String migrateByName(String playerName, String targetWorkerId) {
+        Player player = proxy.getPlayer(playerName).orElse(null);
+        if (player == null) {
+            return "Player not online: " + playerName;
+        }
+        return migrate(player, targetWorkerId);
+    }
+
+    String migrate(Player player, String targetWorkerId) {
+        synchronized (lock) {
+            SessionRecord record = sessions.get(player.getUniqueId());
+            if (record == null || record.state != SessionRecord.State.ACTIVE) {
+                return "No active ChunkShift session for " + player.getUsername() + ".";
+            }
+            if (record.probe) {
+                return "This session is not a real dungeon session.";
+            }
+            if (targetWorkerId == null || targetWorkerId.isBlank()) {
+                return "Target worker is required.";
+            }
+            if (targetWorkerId.equals(record.workerId)) {
+                return "Session is already on " + targetWorkerId + ".";
+            }
+            if (record.state == SessionRecord.State.MIGRATING) {
+                return "A migration is already in progress for " + player.getUsername() + ".";
+            }
+            String sourceServer = player.getCurrentServer()
+                    .map(connection -> connection.getServerInfo().getName())
+                    .orElse(null);
+            if (sourceServer == null || !sourceServer.equals(record.serverName)) {
+                return "Session is not on its expected source worker.";
+            }
+
+            long now = System.currentTimeMillis();
+            WorkerState target = workers.find(targetWorkerId).orElse(null);
+            if (target == null || !target.isFresh(now, config.staleAfterMs) || target.status() == null) {
+                return "Target worker " + targetWorkerId + " is not fresh.";
+            }
+            WorkerStatus status = target.status();
+            int activeHere = sessions.activeByWorker().getOrDefault(targetWorkerId, 0);
+            int pendingHere = reservations.pendingCount(targetWorkerId, now);
+            if (activeHere + pendingHere >= status.capacity) {
+                return "Target worker " + targetWorkerId + " has no free slot.";
+            }
+            ProxyConfig.WorkerConfig targetConfig = config.workers.stream()
+                    .filter(worker -> worker.id.equals(targetWorkerId))
+                    .findFirst()
+                    .orElse(null);
+            RegisteredServer targetServer = targetConfig == null ? null
+                    : proxy.getServer(targetConfig.serverName).orElse(null);
+            if (targetServer == null) {
+                return "Target server for " + targetWorkerId + " is not registered in velocity.toml.";
+            }
+
+            String migrationKey = record.sessionId + ":migrate:" + targetWorkerId;
+            Optional<ReservationManager.Reservation> reservation = reservations.reserve(
+                    migrationKey, targetWorkerId, status.capacity, activeHere,
+                    Math.max(config.reservationTtlMs, 30_000), now);
+            if (reservation.isEmpty()) {
+                return "Could not reserve a slot on " + targetWorkerId + ".";
+            }
+
+            JsonObject checkpoint;
+            try {
+                checkpoint = workers.checkpointCapture(record.workerId, player.getUsername(), record.sessionId);
+                workers.checkpointStage(targetWorkerId, checkpoint);
+            } catch (Exception e) {
+                reservations.release(migrationKey);
+                logger.warn("[migrate] stage failed for {} -> {}: {}", player.getUsername(),
+                        targetWorkerId, e.toString());
+                return "Checkpoint capture/stage failed: " + e.getMessage();
+            }
+
+            PlacementDecision decision = new PlacementDecision();
+            decision.timestamp = Instant.now().toString();
+            decision.sessionId = record.sessionId;
+            decision.player = player.getUsername();
+            decision.mode = "migrate";
+            decision.attempt = 1;
+            decision.selectedWorker = targetWorkerId;
+            decision.selectedServer = targetConfig.serverName;
+            decision.reason = "explicit checkpoint migration from " + record.workerId
+                    + " to " + targetWorkerId + "; destination staged before transfer";
+            decision.eligibleCount = 1;
+
+            record.migrationTargetWorker = targetWorkerId;
+            record.migrationTargetServer = targetConfig.serverName;
+            record.migrationCheckpointId = checkpoint.has("checkpointId")
+                    ? checkpoint.get("checkpointId").getAsString() : "unknown";
+            record.migrationReservationKey = migrationKey;
+            record.migrationStartedMs = now;
+            record.migrationDeadlineMs = now + Math.max(config.transferConfirmTimeoutMs, 15_000);
+            record.migrationCheckpoint = checkpoint;
+            record.migrationDecision = decision;
+            record.state = SessionRecord.State.MIGRATING;
+
+            logger.info("[migrate] session={} {} -> {} checkpoint={} staged",
+                    record.sessionId, record.workerId, targetWorkerId, record.migrationCheckpointId);
+            player.sendMessage(Component.text("[ChunkShift] ", NamedTextColor.AQUA)
+                    .append(Component.text("Checkpoint staged on " + targetWorkerId
+                            + "; transferring session...", NamedTextColor.GRAY)));
+
+            player.createConnectionRequest(targetServer).connectWithIndication()
+                    .whenComplete((success, error) -> {
+                        if (error != null || !Boolean.TRUE.equals(success)) {
+                            // KickedFromServerEvent normally performs the rollback.
+                            // The migration timeout is the fallback if it does not.
+                            logger.warn("[migrate] transfer {} -> {} did not confirm: {}",
+                                    player.getUsername(), targetWorkerId,
+                                    error == null ? "success=false" : error.toString());
+                        }
+                    });
+            return "Migration staged and transfer requested. Destination will apply the checkpoint on join.";
+        }
+    }
+
     void onConnected(Player player, RegisteredServer server) {
         synchronized (lock) {
             SessionRecord record = sessions.get(player.getUniqueId());
             if (record == null) {
                 return;
             }
-            if (!record.serverName.equals(server.getServerInfo().getName())) {
+            String connectedServer = server.getServerInfo().getName();
+            if (record.state == SessionRecord.State.MIGRATING
+                    && record.migrationTargetServer != null
+                    && record.migrationTargetServer.equals(connectedServer)) {
+                completeMigration(record, player, connectedServer, System.currentTimeMillis());
+                return;
+            }
+            if (!record.serverName.equals(connectedServer)) {
                 return;
             }
             if (record.probe) {
@@ -137,18 +268,107 @@ final class PlacementCoordinator {
         }
     }
 
+    private void completeMigration(SessionRecord record, Player player, String destinationServer, long now) {
+        if (record.state != SessionRecord.State.MIGRATING) {
+            return;
+        }
+        String destinationWorker = record.migrationTargetWorker;
+        record.workerId = destinationWorker;
+        record.serverName = destinationServer;
+        record.state = SessionRecord.State.ACTIVE;
+        record.connectedAtMs = now;
+        if (record.migrationReservationKey != null) {
+            reservations.release(record.migrationReservationKey);
+        }
+        if (record.migrationDecision != null) {
+            record.migrationDecision.outcome = "MIGRATED";
+            record.migrationDecision.outcomeDetail = "destination joined and checkpoint " 
+                    + record.migrationCheckpointId + " applied by the worker";
+            record.migrationDecision.handoffMs = now - record.migrationStartedMs;
+            record.migrationDecision.connectedWorker = destinationWorker;
+            logTerminal(record.migrationDecision, "MIGRATED", record.migrationDecision.outcomeDetail);
+        }
+        record.migrationTargetWorker = null;
+        record.migrationTargetServer = null;
+        record.migrationCheckpointId = null;
+        record.migrationReservationKey = null;
+        record.migrationCheckpoint = null;
+        record.migrationDecision = null;
+        logger.info("[migrate] session={} complete on {} ({})",
+                record.sessionId, destinationWorker, destinationServer);
+        player.sendMessage(Component.text("[ChunkShift] ", NamedTextColor.AQUA)
+                .append(Component.text("Session migrated to " + destinationWorker
+                        + "; checkpoint applied.", NamedTextColor.GRAY)));
+    }
+
+    private void failMigration(SessionRecord record, String reason, boolean notifyPlayer) {
+        if (record.state != SessionRecord.State.MIGRATING) {
+            return;
+        }
+        String target = record.migrationTargetWorker;
+        if (target != null) {
+            try {
+                workers.checkpointClear(target, record.playerId.toString());
+            } catch (Exception e) {
+                logger.debug("[migrate] could not clear {} checkpoint for {}: {}",
+                        target, record.playerId, e.toString());
+            }
+        }
+        if (record.migrationReservationKey != null) {
+            reservations.release(record.migrationReservationKey);
+        }
+        record.state = SessionRecord.State.ACTIVE;
+        if (record.migrationDecision != null) {
+            record.migrationDecision.outcome = "MIGRATION_FAILED";
+            record.migrationDecision.outcomeDetail = reason;
+            logTerminal(record.migrationDecision, "MIGRATION_FAILED", reason);
+        }
+        record.migrationTargetWorker = null;
+        record.migrationTargetServer = null;
+        record.migrationCheckpointId = null;
+        record.migrationReservationKey = null;
+        record.migrationCheckpoint = null;
+        record.migrationDecision = null;
+        if (notifyPlayer) {
+            proxy.getPlayer(record.playerId).ifPresent(player ->
+                    player.sendMessage(Component.text("[ChunkShift] ", NamedTextColor.AQUA)
+                            .append(Component.text("Migration failed; session stays on "
+                                    + record.workerId + ". " + reason, NamedTextColor.YELLOW))));
+        }
+    }
+
     void onKicked(Player player, KickedFromServerEvent event) {
         synchronized (lock) {
             SessionRecord record = sessions.get(player.getUniqueId());
             if (record == null) {
                 return;
             }
-            if (!record.serverName.equals(event.getServer().getServerInfo().getName())) {
-                return;
-            }
+            String eventServer = event.getServer().getServerInfo().getName();
             String kickReason = event.getServerKickReason()
                     .map(Component::toString)
                     .orElse("no reason supplied");
+
+            if (record.state == SessionRecord.State.MIGRATING) {
+                if (record.migrationTargetServer != null && record.migrationTargetServer.equals(eventServer)) {
+                    failMigration(record, "destination rejected transfer: " + kickReason, true);
+                    event.setResult(KickedFromServerEvent.Notify.create(
+                            Component.text("Migration failed; session stays on " + record.workerId + ".",
+                                    NamedTextColor.YELLOW)));
+                    return;
+                }
+                if (record.serverName.equals(eventServer)) {
+                    failMigration(record, "source worker kicked during migration: " + kickReason, false);
+                    sessions.remove(player.getUniqueId());
+                    event.setResult(KickedFromServerEvent.DisconnectPlayer.create(
+                            Component.text(WORKER_LOST_MESSAGE, NamedTextColor.RED)));
+                    return;
+                }
+                return;
+            }
+
+            if (!record.serverName.equals(eventServer)) {
+                return;
+            }
             long now = System.currentTimeMillis();
 
             if (record.probe) {
@@ -213,6 +433,10 @@ final class PlacementCoordinator {
                 return;
             }
             reservations.release(record.sessionId);
+            if (record.state == SessionRecord.State.MIGRATING) {
+                failMigration(record, "player disconnected during migration", false);
+                return;
+            }
             if (record.probe) {
                 return;
             }
@@ -234,6 +458,9 @@ final class PlacementCoordinator {
                     sessions.remove(record.playerId);
                     proxy.getPlayer(record.playerId).ifPresent(p -> p.disconnect(
                             Component.text(RETRY_MESSAGE, NamedTextColor.RED)));
+                } else if (record.state == SessionRecord.State.MIGRATING
+                        && record.migrationDeadlineMs > 0 && now >= record.migrationDeadlineMs) {
+                    failMigration(record, "destination did not confirm within the migration timeout", true);
                 } else if (record.state == SessionRecord.State.PENDING && now >= record.deadlineMs) {
                     reservations.release(record.sessionId);
                     record.state = SessionRecord.State.FAILED;

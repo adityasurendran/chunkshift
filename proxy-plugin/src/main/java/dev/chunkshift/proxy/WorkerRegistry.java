@@ -235,6 +235,40 @@ final class WorkerRegistry implements AutoCloseable {
         return postJson(workerId, "/mirror/decisions", body);
     }
 
+    JsonObject checkpointCapture(String workerId, String playerName, String sessionId)
+            throws IOException, InterruptedException {
+        JsonObject body = new JsonObject();
+        body.addProperty("action", "capture");
+        body.addProperty("player", playerName);
+        body.addProperty("sessionId", sessionId);
+        JsonObject response = gson.fromJson(postJson(workerId, "/admin/checkpoint", body).body(),
+                JsonObject.class);
+        if (response == null || !response.has("checkpoint")) {
+            throw new IOException("worker " + workerId + " returned no checkpoint");
+        }
+        return response.getAsJsonObject("checkpoint");
+    }
+
+    JsonObject checkpointStage(String workerId, JsonObject checkpoint)
+            throws IOException, InterruptedException {
+        JsonObject body = new JsonObject();
+        body.addProperty("action", "stage");
+        body.add("checkpoint", checkpoint);
+        HttpResponse<String> response = postJson(workerId, "/admin/checkpoint", body);
+        if (response.statusCode() != 200) {
+            throw new IOException("stage on " + workerId + " returned HTTP " + response.statusCode()
+                    + ": " + response.body());
+        }
+        return gson.fromJson(response.body(), JsonObject.class);
+    }
+
+    void checkpointClear(String workerId, String playerUuid) throws IOException, InterruptedException {
+        JsonObject body = new JsonObject();
+        body.addProperty("action", "clear");
+        body.addProperty("playerUuid", playerUuid);
+        postJson(workerId, "/admin/checkpoint", body);
+    }
+
     private JsonObject getJson(String workerId, String path) throws IOException, InterruptedException {
         ProxyConfig.WorkerConfig worker = config.workers.stream()
                 .filter(w -> w.id.equals(workerId))

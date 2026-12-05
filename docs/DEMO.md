@@ -81,7 +81,9 @@ load/placement demo is already secure.
 If the core demo is stable, stop Worker B (or block its telemetry). Wait past
 the 4-second stale window, connect again. New sessions avoid B; the decision log
 shows “stale telemetry” or “poll failed.” Be explicit: “A player already on B
-would disconnect; we do not live-migrate sessions.”
+would disconnect; automatic failover is not claimed. We can explicitly
+checkpoint-migrate one player’s inventory/XP to the other arena, but not the
+world.”
 
 **1:23–1:30 — Close.**
 “ChunkShift lets a small community reuse spare computers as extra dungeon
@@ -120,11 +122,11 @@ the laptop alone meets demand, adaptive placement is not magic; it is useful
 when the demand exceeds one machine or when one machine is degraded.
 
 **“Can you move a session that people are already playing?”**
-Not in the core build. Existing sessions stay on their worker. If a worker
-dies, its players are disconnected with a clear message; new sessions avoid it.
-We scoped a checkpoint stretch goal (inventory/progress to an identical arena,
-idempotent session-ID transfer) but did not put it in the judged path unless it
-was finished and interrupted-transfer tested.
+Yes, explicitly, with a small checkpoint: inventory, XP, health/food, selected
+slot, and progress tags. The destination is staged before transfer; on failure
+the source session stays. We tested a bot with `3 emeralds + wooden sword`
+moving A → B. This is not terrain/world migration, and it is not automatic
+failover. A dead worker still disconnects its players.
 
 **“How do you stop two players claiming the last slot?”**
 The proxy reserves a slot before redirecting. The reservation manager is

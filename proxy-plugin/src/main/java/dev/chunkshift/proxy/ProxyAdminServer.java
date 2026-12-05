@@ -110,6 +110,7 @@ final class ProxyAdminServer implements AutoCloseable {
                 case "/api/load" -> handleLoad(exchange);
                 case "/api/reset" -> handleReset(exchange);
                 case "/api/state/recover" -> handleStateRecover(exchange);
+                case "/api/migrate" -> handleMigrate(exchange);
                 default -> sendJson(exchange, 404, Map.of("error", "not found", "path", path));
             }
         } catch (Exception e) {
@@ -117,6 +118,19 @@ final class ProxyAdminServer implements AutoCloseable {
             sendJson(exchange, 500, Map.of("error", e.getClass().getSimpleName(),
                     "detail", e.getMessage() == null ? "" : e.getMessage()));
         }
+    }
+
+    private void handleMigrate(HttpExchange exchange) throws IOException {
+        if (!requireAuth(exchange)) return;
+        if (!"POST".equalsIgnoreCase(exchange.getRequestMethod())) {
+            sendJson(exchange, 405, Map.of("error", "POST required"));
+            return;
+        }
+        JsonObject body = body(exchange);
+        String player = body.has("player") ? body.get("player").getAsString() : "";
+        String worker = body.has("worker") ? body.get("worker").getAsString() : "";
+        String result = coordinator.migrateByName(player, worker);
+        sendJson(exchange, 200, Map.of("ok", true, "result", result, "player", player, "target", worker));
     }
 
     private void handleStateRecover(HttpExchange exchange) throws IOException {

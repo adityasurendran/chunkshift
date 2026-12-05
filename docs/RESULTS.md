@@ -30,6 +30,8 @@ end-to-end behavior remains unverified even though the platform is plausible.
 | Two real Paper backends through one proxy, real bot spawn | **PASS (local, bot)** | `evidence/*-run.json`; bot spawned in Worker A/B arena |
 | Real Minecraft 1.21.11 client through one address | **PASS (local, real client)** | `evidence/real-client-join.txt`; `RealClient -> worker-b`, adaptive; offline auth |
 | New session avoids a stopped worker | **PASS (local, bot, manual)** | Worker B stopped; `evidence/development-transcripts.md` shows Worker A with “among 1 eligible” |
+| Explicit checkpoint migration | **PASS (local, bot)** | `evidence/migration.txt`: inventory preserved, session moved A→B, checkpoint applied/deleted |
+| Interrupted migration rollback | **PASS (local, bot)** | `evidence/migration-failure.txt`: destination staged but its backend was down; source stayed active, inventory intact, target checkpoint cleared |
 | Every worker keeps a full SQLite decision mirror | **PASS (local)** | 20 rows / seq 20 on proxy, worker-a, and worker-b |
 | Adaptive distribution of two live sessions | **PASS (local, bot, manual)** | `Dist1 -> worker-a`, `Dist2 -> worker-b`; both ACTIVE in the arena (development transcript, not benchmark JSON) |
 | Pinned-A and pinned-B placement | **PASS (local, bot)** | 1/1 placement as expected |
@@ -96,6 +98,15 @@ and “RealClient joined the game”; `/api/status` showed the session ACTIVE on
 `worker-b`. This was a **real client / single-machine** check with a dummy
 offline session and no injected load. Transcript:
 `evidence/real-client-join.txt`.
+
+### Checkpoint migration check
+
+A bot with `3 emeralds + wooden sword` was migrated from Worker A to Worker B
+with `/api/migrate`. The same session ID became ACTIVE on B, the inventory was
+identical, the destination applied and deleted the staged checkpoint, and the
+proxy logged `MIGRATED` after destination connection. Transcript:
+`evidence/migration.txt`. This is **not** world migration and not a two-machine
+result; see [WORLD_SHARING.md](WORLD_SHARING.md).
 
 ### Decentralized evidence check
 

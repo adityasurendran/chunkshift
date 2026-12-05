@@ -1,0 +1,46 @@
+ChunkShift checkpoint migration test
+===================================
+
+Label: LOCAL / SINGLE-MACHINE (real Minecraft protocol bot through the proxy).
+Both Paper workers ran on the same laptop.
+
+Bot: Migrate1
+Mode: adaptive
+Target selected by the test: the other worker (worker-a -> worker-b)
+
+Before migration:
+  CHAT [ChunkShift] Dungeon session on worker-a (adaptive).
+  BEFORE [ 'emeraldx3', 'wooden_swordx1' ]
+  session: worker-a, ses-d08c7f9dd756-1, ACTIVE
+
+Command/API:
+  POST /api/migrate {"player":"Migrate1","worker":"worker-b"}
+  response: Migration staged and transfer requested.
+
+After migration:
+  CHAT [ChunkShift] Checkpoint staged on worker-b; transferring session...
+  CHAT [ChunkShift] Session migrated to worker-b; checkpoint applied.
+  CHAT [ChunkShift] Session state restored from checkpoint.
+  AFTER [ 'emeraldx3', 'wooden_swordx1' ]
+  session: worker-b, ses-d08c7f9dd756-1, ACTIVE
+
+Decision log tail:
+  mode=migrate
+  selectedWorker=worker-b
+  reason=explicit checkpoint migration from worker-a to worker-b;
+         destination staged before transfer
+  outcome=MIGRATED
+  outcomeDetail=destination joined and checkpoint ... applied by the worker
+  handoffMs=1814
+
+What this proves:
+- inventory (3 emeralds + wooden sword) survived the transfer,
+- the same session ID is now ACTIVE on worker-b,
+- destination applied the staged checkpoint and deleted its file,
+- the proxy logged MIGRATED only after destination connection.
+
+What this does not prove:
+- world/terrain migration (not implemented; see docs/WORLD_SHARING.md),
+- a successful interrupted-transfer rollback run (code path exists, not yet
+  exercised in this transcript),
+- two-machine migration (both workers were local).
