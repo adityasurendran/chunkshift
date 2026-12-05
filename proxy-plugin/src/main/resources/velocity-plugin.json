@@ -1,0 +1,8 @@
+{
+  "id": "chunkshift",
+  "name": "ChunkShift",
+  "version": "0.1.0",
+  "description": "Capacity-aware dungeon session placement across Minecraft workers behind one address.",
+  "authors": ["ChunkShift"],
+  "dependencies": []
+}

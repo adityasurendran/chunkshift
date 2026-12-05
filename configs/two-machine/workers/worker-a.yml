@@ -1,0 +1,34 @@
+# ChunkShift worker plugin config - worker A (laptop), two-machine demo.
+# Example only. Replace <WORKER_TOKEN> with runtime/secrets/worker-token.txt.
+# This worker runs on the laptop. Do not copy this file to the Pi.
+
+workerId: worker-a
+label: "Worker A (laptop)"
+machine: "laptop-nucbox-k10"
+serverName: worker-a
+platform: minecraft-paper
+capacity: 4
+
+http:
+  bind: 0.0.0.0
+  port: 8081
+  token: "<WORKER_TOKEN>"
+
+telemetry:
+  windowTicks: 100
+
+mirror:
+  enabled: true
+  path: chunkshift-state.db
+
+arena:
+  world: chunkshift_arena
+  centerX: 0
+  centerY: 70
+  centerZ: 0
+  gamemode: survival
+
+load:
+  maxMobs: 5000
+  defaultMobs: 600
+  defaultSeconds: 60

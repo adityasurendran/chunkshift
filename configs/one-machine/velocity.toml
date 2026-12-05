@@ -1,0 +1,54 @@
+# ChunkShift Velocity configuration - single machine.
+# Example only. scripts/bootstrap.* writes runtime/proxy/velocity.toml.
+#
+# Demo defaults use online-mode = false (offline LAN). To require Mojang
+# authentication, set online-mode = true here AND set proxies.velocity.online-mode
+# to true in every worker's config/paper-global.yml, then restart everything.
+
+config-version = "2.8"
+bind = "0.0.0.0:25565"
+motd = "<aqua>ChunkShift</aqua> <gray>Dungeon Network</gray>"
+show-max-players = 100
+
+online-mode = false
+force-key-authentication = false
+prevent-client-proxy-connections = false
+player-info-forwarding-mode = "modern"
+forwarding-secret-file = "forwarding.secret"
+announce-forge = false
+kick-existing-players = false
+ping-passthrough = "DISABLED"
+enable-player-address-logging = true
+
+[servers]
+worker-a = "127.0.0.1:25566"
+worker-b = "127.0.0.1:25567"
+# ChunkShift handles initial placement, so Velocity must not pick a default.
+try = []
+
+[forced-hosts]
+
+[advanced]
+compression-threshold = 256
+compression-level = -1
+# LAN demo / benchmark: several bots or players connect from the same laptop
+# IP, so Velocity's per-IP login rate limit must be off. Raise this (for
+# example 3000) again before exposing the proxy to the public internet.
+login-ratelimit = 0
+connection-timeout = 5000
+read-timeout = 30000
+haproxy-protocol = false
+tcp-fast-open = false
+bungee-plugin-message-channel = true
+show-ping-requests = false
+failover-on-unexpected-server-disconnect = true
+announce-proxy-commands = true
+log-command-executions = false
+log-player-connections = true
+accepts-transfers = false
+
+[query]
+enabled = false
+port = 25565
+map = "ChunkShift"
+show-plugins = false

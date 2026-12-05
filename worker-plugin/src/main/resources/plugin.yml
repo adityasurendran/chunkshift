@@ -1,0 +1,19 @@
+name: ChunkShiftWorker
+version: '0.1.0'
+main: dev.chunkshift.worker.ChunkShiftWorker
+api-version: '1.21'
+description: ChunkShift Paper worker - telemetry, arena, and deterministic load generator.
+author: ChunkShift
+load: POSTWORLD
+
+commands:
+  chunkshift:
+    description: Local ChunkShift worker controls (status, load, reset).
+    usage: /chunkshift <status|load <mobs> <seconds>|reset>
+    permission: chunkshift.admin
+    permission-message: You do not have permission to manage this worker.
+
+permissions:
+  chunkshift.admin:
+    description: Allows local worker status, load, and reset commands.
+    default: op

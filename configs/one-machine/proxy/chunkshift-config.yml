@@ -1,0 +1,41 @@
+# ChunkShift proxy plugin config - single machine.
+# Example only. scripts/bootstrap.* writes
+# runtime/proxy/plugins/chunkshift/config.yml.
+#
+# Tokens are environment placeholders, resolved by the plugin. Start the proxy
+# with scripts/start-proxy.* so runtime/proxy.env is loaded first.
+
+mode: adaptive
+
+pollIntervalMs: 1000
+staleAfterMs: 4000
+minWindowTicks: 20
+httpTimeoutMs: 750
+maxMspt: 45.0
+utilizationWeight: 0.65
+msptWeight: 0.35
+pinnedAWorkerId: worker-a
+pinnedBWorkerId: worker-b
+reservationTtlMs: 15000
+transferConfirmTimeoutMs: 12000
+retryAlternativeOnFailedConnect: true
+
+workers:
+  worker-a:
+    server: worker-a
+    adminUrl: http://127.0.0.1:8081
+    token: ${CHUNKSHIFT_WORKER_TOKEN}
+  worker-b:
+    server: worker-b
+    adminUrl: http://127.0.0.1:8082
+    token: ${CHUNKSHIFT_WORKER_TOKEN}
+
+admin:
+  bind: 0.0.0.0
+  port: 8080
+  token: ${CHUNKSHIFT_ADMIN_TOKEN}
+  dashboard: true
+  publicStatus: true
+
+decisionLog: decisions.jsonl
+exportDir: exports

@@ -1,0 +1,44 @@
+# ChunkShift worker configuration.
+# This file is created on first run. Values may reference environment variables
+# as ${NAME} or env:NAME. CHUNKSHIFT_WORKER_TOKEN always overrides http.token.
+
+workerId: worker-a
+label: "Laptop A"
+machine: laptop
+serverName: worker-a
+# Adapter identity. Minecraft is the verified adapter; a future TShock or
+# Hytale worker agent can report its own platform through the same status DTO.
+platform: minecraft-paper
+capacity: 4
+
+http:
+  bind: 0.0.0.0
+  port: 8081
+  # Must match the proxy's worker token when it is set. Leave empty only on a
+  # trusted local development machine.
+  token: ${CHUNKSHIFT_WORKER_TOKEN}
+
+telemetry:
+  # Rolling tick sample count. Minimum effective value is 20.
+  windowTicks: 100
+
+mirror:
+  # Every worker keeps a full SQLite copy of proxy decisions. If the leader
+  # laptop dies, a new proxy can recover the history from any worker.
+  enabled: true
+  path: chunkshift-state.db
+
+arena:
+  # Dedicated world owned by this worker. Do not point this at a shared world.
+  world: chunkshift_arena
+  centerX: 0
+  centerY: 70
+  centerZ: 0
+  # survival or adventure
+  gamemode: survival
+
+load:
+  # POST /admin/load rejects values outside 1..maxMobs and 1..3600 seconds.
+  maxMobs: 5000
+  defaultMobs: 600
+  defaultSeconds: 60

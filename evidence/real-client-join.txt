@@ -1,0 +1,50 @@
+ChunkShift real-client join check
+=================================
+
+Label: REAL CLIENT / SINGLE-MACHINE (offline auth, both Paper workers on the
+same laptop). This is not a two-machine result.
+
+When: 2026-12-05 ~14:47 local time
+Client: Minecraft Java Edition 1.21.11 (vanilla client jar from the installed
+        .minecraft, launched directly with the version's own libraries/assets).
+Proxy: Velocity 3.5.1 build 615 + ChunkShift 0.1.0 on 127.0.0.1:25565
+Workers: Paper 1.21.11 build 132, worker-a and worker-b both fresh before join.
+Mode: adaptive.
+
+Launch args relevant to the connection:
+  --username RealClient
+  --version 1.21.11
+  --quickPlayPath <temp>/quickplay.log
+  --quickPlayMultiplayer 127.0.0.1:25565
+  --accessToken 0 --userType legacy (offline/dummy session)
+
+Client log evidence:
+  [14:47:48] [Render thread/INFO]: Connecting to 127.0.0.1, 25565
+  [14:47:48] [Download-3/ERROR]: Failed to retrieve profile key pair
+      (expected: dummy offline token; not a connection failure)
+  [14:47:49] [Render thread/INFO]: [System] [CHAT] [ChunkShift] Dungeon session on worker-b (adaptive).
+  [14:47:49] [Render thread/INFO]: [System] [CHAT] [ChunkShift] Reach the glowing Chunk Core at the centre of the room. The worker is measuring your tick time.
+  [14:47:49] [Render thread/INFO]: [System] [CHAT] RealClient joined the game
+
+Proxy /api/status while the client was connected:
+  {
+    "sessionId": "ses-ebec1979d38d-8",
+    "player": "RealClient",
+    "workerId": "worker-b",
+    "serverName": "worker-b",
+    "state": "ACTIVE",
+    "mode": "adaptive",
+    "attempt": 1,
+    "ageMs": 1640,
+    "connectedAgeMs": 943
+  }
+
+Result: PASS for the real-client path through one address into the adaptive
+chosen worker. The client was then closed by the test harness.
+
+Limits:
+- Offline/dummy authentication was used. Profile-key/Realms 401s are expected
+  and did not block the offline proxy/Paper connection.
+- No injected mob load was active during this particular join check. The
+  measured load runs used Mineflayer bots, labeled separately in this folder.
+- Both workers were local; the Pi was not involved.

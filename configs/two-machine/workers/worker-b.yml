@@ -1,0 +1,38 @@
+# ChunkShift worker plugin config - worker B (Raspberry Pi 5 8GB).
+# Example only. This file lives on the Pi at
+# runtime/worker-b/plugins/ChunkShiftWorker/config.yml.
+# Replace <WORKER_TOKEN> with the token copied from the laptop
+# (runtime/secrets/worker-token.txt). Both machines must use the same value.
+#
+# Keep ports 25567/8082: the Pi may already run a normal Paper server on 25565.
+
+workerId: worker-b
+label: "Worker B (Raspberry Pi 5)"
+machine: "raspberry-pi-5-8gb"
+serverName: worker-b
+platform: minecraft-paper
+capacity: 3
+
+http:
+  bind: 0.0.0.0
+  port: 8082
+  token: "<WORKER_TOKEN>"
+
+telemetry:
+  windowTicks: 100
+
+mirror:
+  enabled: true
+  path: chunkshift-state.db
+
+arena:
+  world: chunkshift_arena
+  centerX: 0
+  centerY: 70
+  centerZ: 0
+  gamemode: survival
+
+load:
+  maxMobs: 5000
+  defaultMobs: 600
+  defaultSeconds: 60

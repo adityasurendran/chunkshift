@@ -1,0 +1,52 @@
+# Build output
+build/
+out/
+.gradle/
+*.class
+
+# Downloaded server software and generated runtime state
+runtime/
+dist/
+downloads/
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# Worlds, logs, crash reports, evidence generated locally
+world*/
+logs/
+crash-reports/
+evidence/*
+!evidence/README.md
+*.log
+*.pid
+*.jsonl
+*.csv
+*.tmp
+
+# Secrets (never commit)
+forwarding.secret
+**/secrets/*
+admin-token.txt
+worker-token.txt
+.env
+*.env
+!*.env.example
+*.db
+*.sqlite
+*.sqlite3
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+
+# Node
+node_modules/
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+desktop.ini

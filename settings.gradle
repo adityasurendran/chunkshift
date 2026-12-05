@@ -1,0 +1,5 @@
+rootProject.name = 'ChunkShift'
+
+include 'core'
+include 'proxy-plugin'
+include 'worker-plugin'

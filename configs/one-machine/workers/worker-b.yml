@@ -1,0 +1,39 @@
+# ChunkShift worker plugin config - worker B (local sandbox on one machine).
+# Example only. scripts/bootstrap.* writes
+# runtime/worker-b/plugins/ChunkShiftWorker/config.yml with a real token.
+#
+# Replace <WORKER_TOKEN> with runtime/secrets/worker-token.txt. In the
+# single-machine demo this worker is labeled local-worker-b / local sandbox so
+# telemetry is honest; configs/two-machine/workers/worker-b.yml uses the real
+# Raspberry Pi identity instead.
+
+workerId: worker-b
+label: "Worker B (local sandbox)"
+machine: "local-worker-b"
+serverName: worker-b
+platform: minecraft-paper
+capacity: 3
+
+http:
+  bind: 0.0.0.0
+  port: 8082
+  token: "<WORKER_TOKEN>"
+
+telemetry:
+  windowTicks: 100
+
+mirror:
+  enabled: true
+  path: chunkshift-state.db
+
+arena:
+  world: chunkshift_arena
+  centerX: 0
+  centerY: 70
+  centerZ: 0
+  gamemode: survival
+
+load:
+  maxMobs: 5000
+  defaultMobs: 600
+  defaultSeconds: 60

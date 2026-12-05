@@ -1,0 +1,25 @@
+plugins {
+    id 'com.gradleup.shadow'
+}
+
+dependencies {
+    implementation project(':core')
+    implementation 'org.yaml:snakeyaml:2.3'
+
+    compileOnly 'com.velocitypowered:velocity-api:3.5.1'
+    compileOnly 'com.google.inject:guice:5.1.0'
+    compileOnly 'org.slf4j:slf4j-api:2.0.16'
+    annotationProcessor 'com.velocitypowered:velocity-api:3.5.1'
+}
+
+shadowJar {
+    archiveBaseName = 'chunkshift-proxy'
+    archiveClassifier = ''
+    archiveVersion = ''
+    relocate 'com.google.gson', 'dev.chunkshift.libs.gson'
+    relocate 'org.yaml.snakeyaml', 'dev.chunkshift.libs.snakeyaml'
+}
+
+tasks.named('build') {
+    dependsOn tasks.named('shadowJar')
+}

@@ -1,0 +1,45 @@
+# ChunkShift proxy configuration.
+# Tokens are read from environment variables so they never need to be committed.
+# Start the proxy with CHUNKSHIFT_ADMIN_TOKEN and CHUNKSHIFT_WORKER_TOKEN set.
+
+mode: adaptive
+
+# Telemetry / scheduler
+pollIntervalMs: 1000
+staleAfterMs: 4000
+minWindowTicks: 20
+httpTimeoutMs: 750
+maxMspt: 45.0
+utilizationWeight: 0.65
+msptWeight: 0.35
+pinnedAWorkerId: worker-a
+pinnedBWorkerId: worker-b
+# Reservation must outlive the transfer confirmation window, otherwise a slot
+# could be re-sold while the first transfer is still in flight.
+reservationTtlMs: 15000
+transferConfirmTimeoutMs: 12000
+retryAlternativeOnFailedConnect: true
+
+# Worker admin endpoints are only reachable on the trusted LAN.
+# server is the name of the server in velocity.toml.
+workers:
+  worker-a:
+    server: worker-a
+    adminUrl: http://127.0.0.1:8081
+    token: ${CHUNKSHIFT_WORKER_TOKEN}
+  worker-b:
+    server: worker-b
+    adminUrl: http://127.0.0.1:8082
+    token: ${CHUNKSHIFT_WORKER_TOKEN}
+
+admin:
+  bind: 0.0.0.0
+  port: 8080
+  token: ${CHUNKSHIFT_ADMIN_TOKEN}
+  dashboard: true
+  # Read-only status is public on the trusted LAN. Mutation endpoints require
+  # the bearer token above.
+  publicStatus: true
+
+decisionLog: decisions.jsonl
+exportDir: exports

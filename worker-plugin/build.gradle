@@ -1,0 +1,28 @@
+plugins {
+    id 'com.gradleup.shadow'
+}
+
+dependencies {
+    implementation project(':core')
+    implementation 'com.google.code.gson:gson:2.11.0'
+    implementation 'org.yaml:snakeyaml:2.3'
+    // Embedded per-worker state mirror. No central database server.
+    implementation 'org.xerial:sqlite-jdbc:3.49.1.0'
+
+    compileOnly 'io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT'
+
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+}
+
+shadowJar {
+    archiveBaseName = 'chunkshift-worker'
+    archiveClassifier = ''
+    archiveVersion = ''
+    relocate 'com.google.gson', 'dev.chunkshift.libs.gson'
+    relocate 'org.yaml.snakeyaml', 'dev.chunkshift.libs.snakeyaml'
+}
+
+tasks.named('build') {
+    dependsOn tasks.named('shadowJar')
+}

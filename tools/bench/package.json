@@ -1,0 +1,20 @@
+{
+  "name": "chunkshift-bench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "End-to-end Minecraft bot harness for ChunkShift placement and MSPT evidence",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "check": "node --check lib.mjs && node --check verify.mjs && node --check bench.mjs && node --check compare.mjs",
+    "verify": "node verify.mjs",
+    "dry-run": "node bench.mjs --dry-run",
+    "bench": "node bench.mjs",
+    "compare": "node compare.mjs"
+  },
+  "dependencies": {
+    "mineflayer": "4.39.0"
+  }
+}

@@ -1,0 +1,68 @@
+ChunkShift decentralized evidence check
+=======================================
+
+Label: LOCAL / SINGLE-MACHINE. Both workers were on the same laptop.
+
+Goal: prove the decision/evidence history is not trapped on the leader laptop.
+
+Before leader-loss test:
+
+  proxy /api/status:
+    stateReplication.mode = full-copy-on-every-worker
+    localDecisionCount = 20
+    localLatestSeq = 20
+
+  worker-a /mirror/summary:
+    enabled=true ready=true decisionCount=20 latestSeq=20
+
+  worker-b /mirror/summary:
+    enabled=true ready=true decisionCount=20 latestSeq=20
+
+Leader-loss simulation:
+
+  1. Stopped the Velocity proxy.
+  2. Moved runtime/proxy/plugins/chunkshift/decisions.jsonl away.
+  3. Started the proxy again with an empty local history.
+
+Startup log:
+
+  [state] recovered 20 decision row(s) from worker-a
+  [boot] ChunkShift ready: dashboard http://0.0.0.0:8080/
+
+After restart:
+
+  proxy localDecisionCount = 20
+  proxy localLatestSeq = 20
+  local decisions.jsonl recreated with 20 lines
+
+What this proves:
+- Every worker keeps a full SQLite copy of the decision stream.
+- A new proxy can recover the history from a worker after the leader's local
+  file is gone.
+
+Second case: local JSONL deleted while the proxy was still running.
+The proxy's in-memory event index still knew the rows, so this exercised the
+explicit rebuild path, not just our startup merge.
+
+  before: 21 rows / seq 21 on proxy, worker-a, worker-b
+  action: stopped the proxy, moved decisions.jsonl away, restarted
+          (recovered 21 rows from worker-a)
+  action: moved the newly recreated decisions.jsonl away again while the proxy
+          was running, then called scripts/state-recover.ps1
+  result:
+    [state] explicit recovery rebuilt 21 row(s) from worker mirrors
+    [state] operator recovery rebuilt 21 row(s)
+    recreated local decisions.jsonl: 21 lines
+
+What this proves:
+- Every worker keeps a full SQLite copy of the decision stream.
+- A new proxy can recover the history from a worker after the leader's local
+  file is gone.
+- A running proxy can rebuild its local JSONL from the worker copies.
+- The SQLite mirror ships with the worker jar, including Linux ARM64 natives.
+
+What this does not prove:
+- Live player sessions are not migrated.
+- This is not leader election, quorum, or a distributed transaction database.
+- The proxy is still the live entry point; if it dies, players disconnect.
+- The mirror DB is 4 KB at this row count; larger runs will grow it.
