@@ -1,62 +1,62 @@
-# Shared Minecraft worlds: what is safe and what is not
+# Shared Minecraft worlds — ChunkShift's own position
 
-The request “world files online all the time, constantly updating, on every PC”
-is a different problem from session placement. It needs a shared-world
-architecture, not a file copy.
+ChunkShift is **not** a Paper fork, and it is **not** a front-end for someone
+else's shared-world product. It is a session control plane. This file states what
+that means for the "one world, online all the time, constantly updating" ask so
+the pitch does not accidentally endorse a competitor.
 
-## Why not rsync the world between live Paper servers?
+## The requirement, stated honestly
 
-Two live Paper processes writing the same `region/*.mca` files can race:
+"World files online all the time, constantly updating, on every PC" is a
+**shared writable world**. It is a different subsystem from session placement:
 
-- both may load and write the same chunk,
-- an rsync can copy a partially written region file,
-- last-writer-wins overwrites blocks/entities,
-- entity and block-entity IDs can collide,
-- Paper’s chunk/entity state is not designed for multi-writer files.
+- placement decides *which machine runs a player*;
+- shared world decides *who may write a chunk, and when*.
 
-A loop of `save-all` + rsync is a backup strategy, not a live shared world. It
-can corrupt the world and it does not give one consistent view to players.
+ChunkShift today does the first (per-worker sessions + checkpoint migration). It
+does **not** claim the second.
 
-## Safe options
+## Why not just rsync `region/*.mca` between live servers
 
-### 1. MultiPaper (recommended for one shared live world)
+This is a correctness issue, not a "use the other product" issue. Two live
+servers writing the same region files will race: partial region copies,
+last-writer-wins block loss, colliding entity ids, and corrupt chunk palettes.
+A `save-all` + rsync loop is a backup strategy; it is not a live shared world.
 
-MultiPaper is a Paper fork/ecosystem designed to run one world across multiple
-servers, with a master and peers coordinating chunks/players. It is the closest
-fit to “one world, online all the time, multiple PCs.”
+So the honest answer is **no live region-file sync** — ever. That is not
+deference to MultiPaper; it is refusing to ship a world-corrupting feature.
 
-ChunkShift would then be an **operator/placement layer in front of a MultiPaper
-cluster**, not a competitor to it. This is a separate integration project and is
-not implemented here.
+## If ChunkShift competes on shared worlds, this is the design
 
-### 2. One world server + read-only mirrors
+Build a **single-writer chunk authority** instead of copying files:
 
-Run the authoritative world on one machine and take periodic snapshots for
-backup/read-only analysis. This keeps the world online and consistent, but only
-one machine writes. It does not add writable capacity.
+1. One authority owns chunk-write leases. Only the lease holder may persist a
+   chunk version.
+2. Any worker may *read* chunks; writes go through the authority (or a leased
+   worker) and are sequenced by chunk version.
+3. A player session stays on one worker; crossing a chunk boundary is a data
+   request, not a server transfer.
+4. Rebalancing moves chunk **leases**, not whole region files, so there is never
+   a two-writer window for the same chunk.
+5. The same chunk-version log is the replication/evidence stream.
 
-### 3. Per-worker worlds (current ChunkShift)
+That is a real competitor to a shared-world system, and it is a real subsystem:
+chunk versioning, lease handoff, and conflict-free merge. It is **not
+implemented** in this build. Do not demo it as if it is.
 
-Each worker owns its world/arena. Sessions are independent; no shared block
-state. This is the safe, verified build. The checkpoint migration path moves a
-player’s inventory/XP/flags between identical arenas, not the terrain.
+## What this repo provides right now
 
-## What this repo actually provides
-
-- separate Paper world files per worker,
-- no cross-worker world writes,
+- one world/arena per worker (no cross-worker world writes),
+- explicit player checkpoint migration between identical arenas,
 - SQLite decision/evidence mirrors on every worker (metadata only),
-- optional player checkpoint migration between identical arenas,
-- documentation for a future MultiPaper/shared-world integration.
+- a verified Terraria adapter and a verified Hytale referral library.
 
-## If shared live world state is a hard requirement
+## What to say if asked about MultiPaper/Folia
 
-The next concrete step is a MultiPaper proof of concept:
+> "They scale the world or one server's tick loop. We scale *sessions* across
+> machines and games. For a single shared writable world you need a
+> single-writer chunk authority with leases — that's a subsystem we'd build, not
+> a file-copy loop, and we don't claim it today."
 
-1. Stand up one MultiPaper master and two peers on the laptop/Pi.
-2. Put the Velocity/ChunkShift scheduler in front only if it can select a
-   MultiPaper peer without breaking chunk ownership.
-3. Re-run the same load/placement test.
-4. Keep SQLite decision mirrors as the evidence layer.
-
-Do not present file sync as shared-world support. It is not.
+Do not say "use MultiPaper." If the hackathon needs a shared-world demo, scope
+the chunk-authority prototype explicitly; do not fake it with rsync.

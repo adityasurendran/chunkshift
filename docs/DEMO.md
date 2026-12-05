@@ -94,11 +94,11 @@ where adaptive helped and where it did not.”
 ## Judge Q&A
 
 **“What about MultiPaper or Folia?”**
-MultiPaper scales one shared world across nodes and synchronizes chunks/player
-ownership. Folia regionizes one server's ticking. ChunkShift distributes
-independent dungeon sessions across machines behind one proxy. We built on
-Velocity and Paper rather than changing their world model. That is why it is
-small, explainable, and easy to run on a Pi and a laptop.
+They change one server's world/tick model. ChunkShift makes the *session* the
+unit of scale and places it across machines and games behind one address. We
+built the control plane rather than forking the server. For one shared writable
+world you need a single-writer chunk authority with leases — a subsystem we
+would own, not a file-copy loop, and not something we claim today.
 
 **“What if the leader laptop leaves?”**
 The live proxy is still a single entry point, so in-flight players disconnect.

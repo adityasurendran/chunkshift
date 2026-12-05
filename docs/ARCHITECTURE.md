@@ -322,20 +322,19 @@ older than five minutes is discarded so a proxy crash cannot apply an old
 checkpoint to a much later join. The checkpoint is idempotent per file/UUID.
 
 This is **not** world migration. Terrain, mobs, block changes, and world files
-stay on the worker. If the requirement is one shared, constantly updated world,
-use MultiPaper or a single-writer world service; live-syncing Paper region files
-is unsafe. See [MIGRATION.md](MIGRATION.md) and
+stay on the worker. A single shared writable world is a separate subsystem — a
+single-writer chunk authority with chunk leases — not a file-copy loop. It is
+not implemented here and is not claimed. See [MIGRATION.md](MIGRATION.md) and
 [WORLD_SHARING.md](WORLD_SHARING.md).
 
-## 12. Why not MultiPaper / Folia / one faster laptop?
+## 12. Why ChunkShift is not a Paper/Folia fork
 
-- **MultiPaper** is for scaling one shared world across nodes with synchronized
-  chunks and player ownership. ChunkShift solves a different problem: independent
-  dungeon sessions behind one proxy. It deliberately avoids shared-world
-  consistency, cross-node chunk ownership, and a database.
-- **Folia** is Paper's regionized multithreaded server. It changes how one
-  server ticks many regions; it does not give a single address two physical
-  machines with independent dungeon sessions.
+- **Paper/Folia** change one server's world/tick model. ChunkShift is a control
+  plane above servers: it makes the *session* the unit of scale and can place
+  sessions across machines and games.
+- A shared writable world (what a MultiPaper-style system targets) needs a
+  single-writer chunk authority with versioned leases. That is a candidate
+  subsystem, not something this build has, and it will not be faked with rsync.
 - **Why not just the laptop?** The laptop has more capacity (i9-13900HK, 20
   logical processors, ~64 GB) than the Pi 5 (8 GB). The scheduler reports and
   uses each worker's configured capacity; it does not pretend the machines are

@@ -80,24 +80,24 @@ At most three visuals:
 Keep the Pi board on the table, but do not imply it already ran. Say “this is the
 target for the remaining two-machine run.”
 
-## The multi-game line (only if asked or on a roadmap slide)
+## The multi-game line
 
-> “The scheduler is game-agnostic. Minecraft is the verified adapter. Terraria
-> maps to TShock plus the existing Dimensions router. Hytale maps to a server
-> plugin plus native `referToServer`. We did not claim those adapters as
-> working.”
+> “The scheduler is game-agnostic. Minecraft and Terraria are verified adapters:
+> Terraria runs a real TShock plugin with sustained load and load-aware placement,
+> and Dimensions runs in front of it. Hytale has a tested HMAC referral library;
+> its native plugin isn’t run yet because there’s no Hytale server here. We don’t
+> claim the Hytale runtime.”
 
-Do not claim support for Terraria, Hytale, or database connection routing
-without a run. The design notes are in [ADAPTERS.md](ADAPTERS.md).
+Terraria and Hytale details are in [ADAPTERS.md](ADAPTERS.md).
 
 ## Q&A one-liners
 
 **“What about MultiPaper or Folia?”**
-They scale one shared world or one server’s ticking. We distribute independent
-dungeon sessions across machines behind one proxy. If you need one shared,
-constantly updated world, MultiPaper is the correct tool; live-syncing Paper
-region files is unsafe. ChunkShift’s checkpoint migration moves the player
-state between identical arenas, not the world.
+They scale one shared world or one server’s ticking; we make the *session* the
+unit of scale and place it across machines and games. A single shared writable
+world needs a single-writer chunk authority with chunk leases — that’s a
+subsystem we’d build, not a file-copy loop. Live-syncing Paper region files
+corrupts the world, so we don’t do it and don’t claim it.
 
 **“Why not just use the faster laptop?”**
 More capacity, but finite and one failure domain. We report and use each
@@ -129,8 +129,10 @@ load-B run proves the choice follows the load. We do not claim a two-machine
 result.
 
 **“Terraria/Hytale?”**
-The core generalizes, the handoff adapter does not. Terraria has Dimensions;
-Hytale has native referral. Both are roadmap, not verified here.
+Terraria is a verified adapter: real TShock plugin, sustained load, and
+load-aware placement across two live servers, with Dimensions running as the
+transport. Hytale has a tested HMAC referral library; the native plugin is not
+run (no Hytale server/license here).
 
 ## What not to say
 
@@ -138,7 +140,10 @@ Hytale has native referral. Both are roadmap, not verified here.
 - “Real-player result” for the bot runs. The real client join is separate and had no injected load.
 - “Live migration” or “seamless failover.”
 - “We scale one Minecraft world.” We distribute independent sessions.
-- “We support Terraria/Hytale” unless the adapter ran.
+- “We route Terraria clients through Dimensions.” Dimensions runs and is
+  configured, but no client handshake was completed here.
+- “We support Hytale.” Only the referral protocol is verified; the server plugin
+  is not run.
 - “We are a distributed database.” We replicate evidence, not transactions.
 
 ## The emotional frame

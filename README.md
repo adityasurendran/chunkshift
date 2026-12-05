@@ -108,11 +108,11 @@ Full details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ### Shared-world requirement
 
-ChunkShift intentionally keeps one world per worker. **Do not live-sync Paper
-region files between running servers**; it can corrupt chunks. If you need one
-shared, constantly updating world, use MultiPaper or a single-writer world
-service. Details and migration-vs-world-state boundaries:
-[docs/WORLD_SHARING.md](docs/WORLD_SHARING.md) and
+ChunkShift keeps one world per worker today. It does **not** live-sync Paper
+`region/*.mca` files between running servers — that corrupts chunks. A single
+shared writable world is a separate subsystem: a **single-writer chunk authority
+with chunk leases**, not a file-copy loop. That is not implemented here and is
+not claimed. Details: [docs/WORLD_SHARING.md](docs/WORLD_SHARING.md) and
 [docs/MIGRATION.md](docs/MIGRATION.md).
 
 ### Multi-game adapters

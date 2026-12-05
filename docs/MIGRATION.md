@@ -69,10 +69,10 @@ servers can write the same region/chunk at the same time, and last-writer-wins
 copies can corrupt chunk data. Continuous rsync of a live world is not a
 supported Minecraft topology.
 
-If the requirement is one **shared, always-updating world** across machines,
-the correct tool is a shared-world system such as **MultiPaper**, or a single
-world server with read-only mirrors. ChunkShift currently distributes separate
-sessions/worlds and migrates small player checkpoints. It does not claim
+If the requirement is one **shared, always-updating world** across machines, the
+solution is a single-writer chunk authority with versioned chunk leases — a
+separate subsystem, not a file-copy loop. ChunkShift currently distributes
+separate sessions/worlds and migrates small player checkpoints. It does not claim
 shared-world consistency.
 
 ## Current verification
