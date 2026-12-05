@@ -1,0 +1,84 @@
+Terraria multi-worker placement test
+====================================
+
+Label: LOCAL / SINGLE MACHINE, two real TShock 6.2.1 servers.
+
+  terraria-a: game :7777, ChunkShift status :7781, capacity 8
+  terraria-b: game :7778, ChunkShift status :7782, capacity 8
+
+Both run the real adapter plugin (adapters/terraria/ChunkShiftTerraria.cs)
+and report the ChunkShift WorkerStatus wire format (platform
+"terraria-tshock"). The placement layer is the new Java module
+terraria-adapter (dev.chunkshift.terraria). It polls both /status endpoints
+every second and ranks eligible workers by:
+
+  score = msptP95 + 0.5*msptMedian + 0.05*loadEntityCount
+
+Eligibility requires fresh telemetry, a loaded arena, and a free slot. The
+adapter exposes GET /workers and POST/GET /place on :7790. It does not proxy
+Terraria packets; Dimensions (or another router) performs the transport.
+
+Transcript (real run, adapter on :7790):
+
+BEFORE_WORKERS
+  {"count":2,"workers":[
+    {"workerId":"terraria-a","fresh":true,"eligible":true,"capacity":8,
+     "activeSessions":0,"msptMedian":1.422,"msptP95":2.389,
+     "loadEntityCount":0,"score":3.1},
+    {"workerId":"terraria-b","fresh":true,"eligible":true,"capacity":8,
+     "activeSessions":0,"msptMedian":0.901,"msptP95":2.616,
+     "loadEntityCount":0,"score":3.067}]}
+
+BEFORE_PLACE
+  {"ok":true,"workerId":"terraria-b","url":"http://127.0.0.1:7782",
+   "reason":"lowest score 3.07 (p95 2.62 + 0.5*median 0.90 + 0.05*load 0)
+             among 2 eligible; sessions 0/8",
+   "ranked":[{"workerId":"terraria-b","score":3.067,"eligible":true},
+             {"workerId":"terraria-a","score":3.1,"eligible":true}]}
+
+LOAD_ON_SELECTED
+  {"target":"terraria-b","port":7782,
+   "response":{"scheduled":true,"mobs":190,"seconds":70}}
+
+AFTER_WORKERS (24 s later, B holding 190 slimes)
+  {"count":2,"workers":[
+    {"workerId":"terraria-a","fresh":true,"eligible":true,"capacity":8,
+     "activeSessions":0,"msptMedian":1.3,"msptP95":2.148,
+     "loadEntityCount":0,"score":2.798},
+    {"workerId":"terraria-b","fresh":true,"eligible":true,"capacity":8,
+     "activeSessions":0,"msptMedian":2.316,"msptP95":3.644,
+     "loadEntityCount":190,"score":14.302}]}
+
+AFTER_PLACE
+  {"ok":true,"workerId":"terraria-a","url":"http://127.0.0.1:7781",
+   "reason":"lowest score 2.80 (p95 2.15 + 0.5*median 1.30 + 0.05*load 0)
+             among 2 eligible; sessions 0/8",
+   "ranked":[{"workerId":"terraria-a","score":2.798,"eligible":true},
+             {"workerId":"terraria-b","score":14.302,"eligible":true}]}
+
+RESET
+  {"ok":true,"scheduled":true}   (load removed from terraria-b)
+
+Result:
+  - the adapter polled two real Terraria servers and selected terraria-b,
+  - after 190 slimes were sustained on terraria-b, its score rose from 3.07
+    to 14.30 and placement shifted to terraria-a,
+  - eligibility, freshness, and the decision reason are all visible.
+
+Unit tests (real, passing): terraria-adapter/src/test/.../PlacementEngineTest
+  picksLowestScoreAmongEligible ................ PASSED
+  shiftsToQuieterWorkerWhenOneIsLoaded ......... PASSED
+  excludesStaleFullAndUnloadedWorkers .......... PASSED
+  tieBreaksByFewerSessionsThenId ............... PASSED
+  noEligibleWorkerReturnsEmpty ................. PASSED
+
+What this proves:
+  - real Terraria worker telemetry is consumed by a ChunkShift placement
+    component and changes placement under load,
+  - the same WorkerStatus shape is used for Minecraft and Terraria workers.
+
+What this does not prove:
+  - Terraria client packet routing (Dimensions is configured separately; no
+    Terraria client was available to complete a handshake in this run),
+  - two-machine behaviour,
+  - live session transfer inside a Terraria world.

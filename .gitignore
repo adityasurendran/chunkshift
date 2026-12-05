@@ -4,6 +4,11 @@ out/
 .gradle/
 *.class
 
+# .NET build output (Terraria adapter) and local API-inspection helper
+**/bin/
+**/obj/
+adapters/terraria/inspect/
+
 # Downloaded server software and generated runtime state
 runtime/
 dist/

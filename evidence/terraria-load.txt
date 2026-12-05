@@ -1,0 +1,74 @@
+Terraria / TShock synthetic load test
+======================================
+
+Label: LOCAL / SINGLE MACHINE. Real TShock 6.2.1 server (Terraria 1.4.5.8)
+with a real TShock plugin (adapters/terraria/ChunkShiftTerraria.cs) compiled
+against the shipped TShockAPI.dll. Game port 7777, plugin status port 7781.
+
+Why a phantom anchor player: Terraria culls NPCs that have no player within
+range. A headless benchmark worker has no client, so 40 slimes spawned with
+NPC.NewNPC vanished within one update (observed: 40 -> 3 -> 0). The plugin
+optionally sets Main.player[0].active and pins it at world spawn
+(CHUNKSHIFT_TERRARIA_ANCHOR=1). With that anchor the spawned NPCs persist and
+are simulated for the whole window. This is a synthetic benchmark anchor, not
+a real connected client; it is documented and only used by the load path.
+
+Why MSPT is CPU-derived: the TShock server loop is capped near 16.7 ms/frame.
+The wall-clock interval between updates therefore sits at ~15.5 ms whether the
+world is idle or loaded, which hides load. The plugin samples the server
+process's TotalProcessorTime once per second and reports
+cpuMsPerUpdate = cpuMsPerSecond / observedUpdatesPerSec as mspt*. The raw
+capped interval is still exposed as wallMsptMedian. This OTAPI build does not
+deliver IProfiler callbacks (profilerSamples stayed 0), so CPU time is the
+authoritative signal.
+
+Idle baseline (no load, before):
+  msptSource=cpu-time
+  mspt median = 0.650 ms
+  cpuMsPerSecond median = 47.0 ms/s
+
+Load command:
+  POST http://127.0.0.1:7781/admin/load
+  {"mobs":190,"seconds":45}
+  -> {"scheduled":true,"mobs":190,"seconds":45}
+
+Steady state, last 10 one-second samples (entities held at 190 the whole run,
+min/max = 190/190):
+  mspt=2.362  p95=5.644  cpuMs/s=344  entities=190
+  mspt=2.362  p95=5.644  cpuMs/s=265  entities=190
+  mspt=2.731  p95=5.644  cpuMs/s=203  entities=190
+  mspt=2.731  p95=5.644  cpuMs/s=47   entities=190
+  mspt=2.820  p95=5.644  cpuMs/s=203  entities=190
+  mspt=2.820  p95=5.644  cpuMs/s=125  entities=190
+  mspt=2.731  p95=5.644  cpuMs/s=63   entities=190
+  mspt=3.074  p95=5.644  cpuMs/s=203  entities=190
+  mspt=3.074  p95=5.644  cpuMs/s=109  entities=190
+  mspt=2.985  p95=5.644  cpuMs/s=141  entities=190
+
+  loaded mspt median = 2.776 ms, p95 = 5.644 ms
+  loaded cpuMsPerSecond median = 172.0 ms/s
+
+Reset:
+  POST /admin/load reset -> POST /admin/reset {"worker":"all"}
+  -> entities 0; mspt window still draining at 1.683 ms shortly after reset,
+     returning toward the ~0.65 ms idle baseline.
+
+Result:
+  - the plugin held exactly 190 live, ticking slimes for the full window
+    (loadEntityCount = 190 on every sample, peak = 190),
+  - per-update processing time rose from ~0.65 ms (idle) to ~2.78 ms median
+    under 190 slimes (~4.3x), p95 ~5.64 ms,
+  - TPS stayed 60 because the work stayed under the 16.7 ms frame budget,
+  - /admin/reset removed the NPCs (loadEntityCount back to 0).
+
+What this proves:
+  - a real Terraria server is instrumented by the ChunkShift adapter,
+  - synthetic Terraria load is sustained and measurable (not a one-frame
+    spawn spike),
+  - the adapter reports the same status shape the ChunkShift scheduler uses
+    (workerId, capacity, activeSessions, tps, mspt*, load fields, platform).
+
+What this does not prove:
+  - more than one TShock worker / Dimensions routing (single worker here),
+  - a real player-client handshake,
+  - two-machine behaviour.

@@ -88,6 +88,9 @@ column shows the same samples for the other worker.
 - Transcript: `decentralized-state.txt`; design: `../docs/DECENTRALIZED_STATE.md`.
 - Migration success: `migration.txt`; interrupted rollback:
   `migration-failure.txt`.
+- Terraria: `terraria-load.txt` (190 slimes, MSPT), `terraria-placement.txt`
+  (two TShock workers, placement shift), `terraria-dimensions.txt` (router up).
+- Hytale: `hytale-referral.txt` (HMAC referral tests; runtime unverified).
 
 Additional development transcripts (not benchmark JSON) are in
 `development-transcripts.md`: transfer retry, two-session distribution, and

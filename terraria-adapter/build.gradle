@@ -1,0 +1,20 @@
+plugins {
+    id 'application'
+}
+
+dependencies {
+    implementation project(':core')
+    implementation 'com.google.code.gson:gson:2.11.0'
+
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+}
+
+application {
+    mainClass = 'dev.chunkshift.terraria.TerrariaAdapterMain'
+}
+
+tasks.named('run') {
+    // Pass worker URLs/token through the environment, never on the command line.
+    standardInput = System.in
+}

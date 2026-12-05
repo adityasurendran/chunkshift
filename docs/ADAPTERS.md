@@ -1,9 +1,11 @@
 # Multi-game adapters: Terraria, Hytale, and generic workers
 
 ChunkShift’s core is a capacity-aware **session router**, not a Minecraft-only
-plugin. The current, verified adapter is Minecraft (Velocity + Paper). This
-document describes what a real Terraria or Hytale adapter would use, and what
-must not be claimed until it is actually run.
+plugin. The verified adapters now are Minecraft (Velocity + Paper) and Terraria
+(TShock telemetry + load + load-aware placement, with Dimensions as the
+transport router). Hytale has a verified referral-signing library, but its
+runtime integration is **unverified** because no Hytale server/license exists on
+this machine. This document states exactly what has been run.
 
 ## The adapter boundary
 
@@ -42,58 +44,69 @@ interface GameAdapter {
 
 The scheduler does not need to know which game produced the `WorkerView`.
 
-## Terraria
+## Terraria — implemented and run
 
-The ecosystem already has the hard part:
+Verified here (see `evidence/terraria-load.txt`, `terraria-placement.txt`,
+`terraria-dimensions.txt`):
 
-- **Dimensions** is a Terraria routing/load-balancing proxy. It routes new
-  clients to a backend, tracks player counts, supports server groups, and can
-  switch players between worlds.
-- **TShock** provides the server plugin API, player/capacity data, REST, and
-  world commands.
+- **TShock plugin** `adapters/terraria/ChunkShiftTerraria.cs` (C#, .NET 9)
+  compiled against the shipped `TShockAPI.dll` and deployed to a real TShock
+  6.2.1 / Terraria 1.4.5.8 server. It exposes a token-protected `GET /status`
+  in the shared `WorkerStatus` shape (`platform: "terraria-tshock"`), plus
+  `POST /admin/load` and `POST /admin/reset`.
+- **Load** is real: `POST /admin/load {mobs:190}` spawns slimes with
+  `NPC.NewNPC`, holds them alive for the window, and reports `loadEntityCount`.
+  A bench run held 190/190 entities and raised per-update processing time from
+  ~0.65 ms to ~2.78 ms median. (Terraria culls NPCs with no nearby player, so
+  the benchmark worker sets a documented phantom anchor player; the raw tick
+  interval is frame-capped, so MSPT is CPU-derived.)
+- **Placement** is real: the `terraria-adapter` Gradle module polls two live
+  TShock workers, ranks eligible workers by `p95 + 0.5*median + 0.05*load`, and
+  exposes `/workers` and `/place`. Tests pass. In a live run it selected
+  `terraria-b`, then switched to `terraria-a` after 190 slimes were loaded onto
+  B (score 3.07 → 14.30).
+- **Transport**: **Dimensions 7.2.0** starts with a two-backend config, listens
+  on 7776, and serves its REST status on 7880.
 
-A realistic ChunkShift Terraria adapter:
+Not verified:
 
-1. TShock plugin measures update/tick time, players, capacity, and arena state.
-2. It exposes a worker status endpoint in the same `WorkerStatus` shape.
-3. ChunkShift chooses the worker by measured headroom, not just player count.
-4. A Dimensions controller/adapter applies the routing decision (or a small
-   patch to Dimensions if it lacks a control hook).
-5. A TShock command injects a bounded mob/event load and resets it.
+- a full Terraria **client handshake** through Dimensions (no Terraria client is
+  installed here), so Dimensions routing is configured and running but not
+  client-tested;
+- safe **mid-session world switching** (inventory/world state handoff);
+- two-machine behaviour.
 
 What not to do: write a new Terraria protocol proxy from scratch. Dimensions
-already handles login/world switching; a hackathon should integrate rather than
-reimplement it. Initial TCP placement is easier than safe mid-session switching,
-but still not a 24-hour add-on.
+already handles login/world switching; integrate rather than reimplement.
 
-## Hytale
+## Hytale — referral library verified, runtime unverified
 
-Hytale is a better architectural fit than Terraria because it has native
-multiserver mechanics:
+Hytale is a good architectural fit because it has native multiserver mechanics:
 
 - `PlayerRef.referToServer(host, port, payload)` transfers a connected player.
 - The client opens a new QUIC connection to the target.
 - Hytale uses QUIC/UDP (default port 5520), not TCP.
 - Servers run on Java 25 and expose a Java plugin API.
-- Proxies such as Numdrassl and Lineage exist, but the ecosystem is early
-  access and APIs are still moving.
 
-A realistic adapter:
+Implemented and unit-tested here (`hytale-adapter`, `evidence/hytale-referral.txt`):
 
-1. Hytale server plugin reports tick health, players, capacity, arena state.
-2. On join, it asks the scheduler for a destination.
-3. It calls `referToServer` with a signed/opaque payload containing the
-   session/placement context.
-4. The destination verifies the payload, prepares the arena, and confirms.
-5. A plugin command injects/resets a bounded NPC/entity load.
+- `Referral` — the transfer instruction (player, source, destination, issue/
+  expiry, single-use nonce).
+- `ReferralSigner` — HMAC-SHA256 sign/verify over a base64url payload;
+  constant-time compare; rejects tampered payloads, wrong secret, expired or
+  not-yet-valid tokens, wrong destination, and replays via `NonceStore`.
+- 7 JUnit tests pass.
 
-The referral payload is passed through the client and can be tampered with.
-The official guidance is to sign it (for example HMAC with a shared secret) and
-verify at the destination. That is the same trust boundary as Minecraft’s
-modern forwarding secret, but the payload is application-defined.
+This is the trust boundary the Hytale manual recommends (sign the referral
+payload; verify at the destination). It is transport-agnostic: the token can
+travel in the `referToServer` payload or a control-plane call.
 
-What not to claim: that ChunkShift is a Hytale proxy or that referral has been
-tested here. It has not. Hytale was not installed or run on this machine.
+Not verified (and not claimed):
+
+- the native server plugin that calls `PlayerRef.referToServer`. **No Hytale
+  server, license, or Java 25 runtime is present on this machine**, so that
+  plugin was not compiled or run. The adapter is a verified protocol library,
+  not a working Hytale server integration.
 
 ## Generic workers and “normal databases”
 
@@ -118,16 +131,22 @@ hook. The game-specific handoff remains the adapter’s job.
 
 Use:
 
-> “The control plane is game-agnostic. Minecraft is the verified adapter.
-> Terraria maps to TShock plus the existing Dimensions router. Hytale maps to a
-> server plugin plus its native player referral. Every worker also keeps a full
+> “The control plane is game-agnostic. Minecraft and Terraria are verified
+> adapters: Terraria runs a real TShock plugin, sustained load, and load-aware
+> placement across two live servers, with Dimensions as the transport. Hytale
+> has a tested HMAC referral library; its native plugin is not run yet because
+> there is no Hytale server on this machine. Every worker also keeps a full
 > SQLite copy of the evidence, so losing the leader laptop does not lose the
 > data.”
 
 Do not say:
 
-- “We support Terraria/Hytale” unless the adapter has been run.
-- “We move live sessions” for Minecraft; only the checkpoint stretch goal would.
+- “We support Hytale” — only the referral protocol is verified; the server
+  plugin has not been compiled or run.
+- “We route Terraria clients through Dimensions” — Dimensions is running and
+  configured, but no client handshake was completed here.
+- “We move live Minecraft sessions” — only the explicit checkpoint path is
+  tested, not world state.
 - “We are a distributed database”; we replicate evidence, not transactions.
 - “We replace MultiPaper/Folia.”
 

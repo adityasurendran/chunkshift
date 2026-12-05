@@ -115,13 +115,25 @@ service. Details and migration-vs-world-state boundaries:
 [docs/WORLD_SHARING.md](docs/WORLD_SHARING.md) and
 [docs/MIGRATION.md](docs/MIGRATION.md).
 
-### Multi-game direction
+### Multi-game adapters
 
-The scheduler core is game-agnostic; Minecraft is the **verified adapter**.
-Terraria would use TShock telemetry plus the existing Dimensions router.
-Hytale has native `PlayerRef.referToServer` and a Java plugin API, so it maps
-naturally, but its ecosystem is early access and was not run here. Concrete
-mapping, effort, and “do not claim” notes: [docs/ADAPTERS.md](docs/ADAPTERS.md).
+The scheduler core is game-agnostic. **Minecraft** and **Terraria** are verified
+adapters; **Hytale** has a verified referral library but its native plugin is not
+run here.
+
+- **Terraria** — a real TShock 6.2.1 plugin (`adapters/terraria`) reports the
+  shared `WorkerStatus` shape, holds a bounded slime load, and a new
+  `terraria-adapter` module performs load-aware placement across two live
+  servers. Dimensions 7.2.0 runs in front of them. Evidence:
+  `evidence/terraria-load.txt`, `terraria-placement.txt`,
+  `terraria-dimensions.txt`.
+- **Hytale** — `hytale-adapter` implements and tests the HMAC-signed,
+  expiring, single-use referral protocol (`PlayerRef.referToServer` payload
+  trust boundary). The native server plugin is **not compiled or run** because
+  no Hytale server/license exists here. Evidence: `evidence/hytale-referral.txt`.
+
+Concrete mapping, boundaries, and “do not claim” notes:
+[docs/ADAPTERS.md](docs/ADAPTERS.md).
 
 ## Quick start (one machine)
 
@@ -211,6 +223,15 @@ Current verification status:
 - Interrupted migration rollback: **PASS (local, bot)** — destination was
   stageable but its backend was down; source stayed active, inventory intact,
   target checkpoint cleared. See `evidence/migration-failure.txt`.
+- Terraria TShock telemetry + bounded load: **PASS (local, real TShock 6.2.1)**
+  — 190/190 slimes held; per-update processing time 0.65 → 2.78 ms median. See
+  `evidence/terraria-load.txt`.
+- Terraria load-aware placement across two live TShock workers: **PASS (local)**
+  — selected B, loaded B, then shifted to A. See `evidence/terraria-placement.txt`.
+- Dimensions 7.2.0 running with two-backend config: **PASS (local, listens)**
+  — `evidence/terraria-dimensions.txt`; full client handshake unverified.
+- Hytale HMAC referral library: **PASS (7 JUnit tests)** — tamper/expiry/replay
+  rejected. Native Hytale plugin: **UNVERIFIED** (no server/license).
 - Raspberry Pi Worker B and the physical two-machine benchmark: **UNVERIFIED**.
 
 Measured result, same 600-mob load on Worker A, one protocol bot per run,

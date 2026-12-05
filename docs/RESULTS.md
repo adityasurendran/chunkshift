@@ -108,6 +108,36 @@ proxy logged `MIGRATED` after destination connection. Transcript:
 `evidence/migration.txt`. This is **not** world migration and not a two-machine
 result; see [WORLD_SHARING.md](WORLD_SHARING.md).
 
+### Terraria adapter check
+
+A real TShock 6.2.1 server (Terraria 1.4.5.8) ran the adapter plugin
+(`adapters/terraria`) and reported the shared `WorkerStatus` shape on `:7781`.
+
+- **Load:** `POST /admin/load {mobs:190}` held 190/190 slimes for the window.
+  Per-update processing time (CPU-derived, because the 60 fps loop caps the
+  wall interval) rose from ~0.65 ms idle to ~2.78 ms median under load, p95
+  ~5.64 ms. `evidence/terraria-load.txt`.
+- **Placement:** a second TShock worker (`:7782`) plus the new
+  `terraria-adapter` module. The adapter selected `terraria-b`, then switched
+  to `terraria-a` after 190 slimes were loaded onto B (score 3.07 → 14.30).
+  `evidence/terraria-placement.txt`; 5 placement unit tests pass.
+- **Transport:** Dimensions 7.2.0 started with a two-backend config, listened
+  on 7776, and served REST status on 7880. `evidence/terraria-dimensions.txt`.
+- **Not verified:** a full Terraria client handshake through Dimensions (no
+  client installed), safe mid-session world switching, and two-machine runs.
+
+### Hytale referral check
+
+`hytale-adapter` implements HMAC-SHA256 referral tokens (base64url payload +
+signature) with expiry, destination pinning, constant-time comparison, and a
+single-use nonce store. Seven JUnit tests pass: valid token accepts; tampered
+payload, wrong secret, expired token, wrong destination, replay, and malformed
+tokens all reject. `evidence/hytale-referral.txt`.
+
+The native Hytale plugin (`PlayerRef.referToServer`) is **not compiled or run**:
+there is no Hytale server, license, or Java 25 runtime on this machine. The
+adapter is a verified protocol library, not a working Hytale integration.
+
 ### Decentralized evidence check
 
 After the replication feature was added, both workers had a local SQLite mirror:

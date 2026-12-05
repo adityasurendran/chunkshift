@@ -1,0 +1,50 @@
+Hytale referral library — verification
+======================================
+
+Label: LIBRARY VERIFIED / RUNTIME UNVERIFIED.
+
+No Hytale server, license, or Java 25 runtime is present on this machine, so the
+native `PlayerRef.referToServer` plugin was NOT compiled or run. What is real
+and tested is the referral trust boundary the Hytale manual recommends: a signed,
+expiring, single-use transfer instruction.
+
+Module: hytale-adapter (dev.chunkshift.hytale)
+  Referral.java        transfer instruction (player, from/to server, issue/
+                       expiry, single-use nonce, referral id)
+  ReferralSigner.java  HMAC-SHA256 over base64url(payload).base64url(sig);
+                       constant-time compare; checks expiry, issue skew,
+                       destination, and replay
+  NonceStore.java      single-use nonce registry
+
+Gradle test run:
+
+> Task :hytale-adapter:test
+
+ReferralSignerTest > malformedTokensFail() PASSED
+ReferralSignerTest > replayIsRejected() PASSED
+ReferralSignerTest > wrongDestinationFails() PASSED
+ReferralSignerTest > wrongSecretFails() PASSED
+ReferralSignerTest > tamperedPayloadFailsSignature() PASSED
+ReferralSignerTest > expiredFails() PASSED
+ReferralSignerTest > signThenVerifySucceeds() PASSED
+
+BUILD SUCCESSFUL
+7 tests, 0 failures.
+
+Token shape:
+  base64url({"referralId":...,"playerUuid":...,"fromServer":...,"toServer":...,
+             "issuedAtEpochMs":...,"expiresAtEpochMs":...,"nonce":...})
+  + "." +
+  base64url(HMAC-SHA256(sharedSecret, payload))
+
+Verification = recompute HMAC and constant-time compare, then reject if expired,
+not yet valid, wrong destination, or nonce already consumed.
+
+What this proves:
+  - a transfer token can be minted and verified with a shared secret,
+  - tampering, wrong secret, expiry, wrong destination, and replay are rejected.
+
+What this does NOT prove:
+  - that a Hytale server accepts or acts on the token,
+  - that `PlayerRef.referToServer` transfers a player (APIs are early-access and
+    the server is unavailable here).

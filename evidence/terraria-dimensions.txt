@@ -1,0 +1,37 @@
+Terraria transport router (Dimensions 7.2.0)
+===========================================
+
+Label: LOCAL. Dimensions installed from its official v7.2.0 release, running
+under Node v24.13.0 with the build/ directory that ships in the release.
+
+Config: runtime/terraria/dimensions/Dimensions/configuration/config.yaml
+  listen (client entry) : 7776
+  routingServers        : terraria-a 127.0.0.1:7777
+                          terraria-b 127.0.0.1:7778
+  restApi               : 7880
+  response name/world   : "ChunkShift Terraria" / "ChunkShiftTerraria"
+
+Console:
+  Dynamically loading extensions.
+  RestApi on 7880 started.
+  Server on 7776 started.
+
+Live REST check:
+  GET http://127.0.0.1:7880/v2/server/status
+  200 {"status":200,"name":"ChunkShift Terraria","serverversion":"1.4.5.8",
+       "port":7776,"playercount":0,"maxplayers":16,"world":"ChunkShiftTerraria",
+       "serverpassword":false, ...}
+
+Port check:
+  7776 OPEN   (Dimensions client entry)
+  7880 OPEN   (Dimensions REST)
+  7777 OPEN   (terraria-a game)
+  7778 OPEN   (terraria-b game)
+
+Status:
+  - Dimensions starts, parses the two-worker config, listens on 7776 and serves
+    its REST status. The two TShock backends are up and healthy.
+  - A full client handshake through Dimensions was NOT completed in this run
+    because no Terraria client is installed on this machine. Dimensions is the
+    transport router; the ChunkShift placement decision that would pick which
+    backend to route to is verified separately in evidence/terraria-placement.txt.
