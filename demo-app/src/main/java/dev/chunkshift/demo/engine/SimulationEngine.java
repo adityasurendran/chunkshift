@@ -36,7 +36,7 @@ public final class SimulationEngine {
     private final List<PlacementDecision> decisions = new ArrayList<>();
     private final AtomicInteger seq = new AtomicInteger();
 
-    private volatile PlacementMode mode = PlacementMode.ADAPTIVE;
+    private volatile String pinnedTarget = null;
 
     public SimulationEngine() {
         add(new SimulatedWorker("worker-a", "Worker A (laptop)", "laptop-nucbox-k10", 4, 0.55, 0.10, 8192));
@@ -82,7 +82,24 @@ public final class SimulationEngine {
             return false;
         }
         activeByWorker.remove(id);
+        if (id.equals(pinnedTarget)) {
+            pinnedTarget = null;
+        }
         return true;
+    }
+
+    /** A copy of the scheduler config that pins to an arbitrary worker id. */
+    private SchedulerConfig configFor(String pinnedId) {
+        SchedulerConfig c = SchedulerConfig.defaults();
+        c.staleAfterMs = config.staleAfterMs;
+        c.minWindowTicks = config.minWindowTicks;
+        c.maxMspt = config.maxMspt;
+        c.utilizationWeight = config.utilizationWeight;
+        c.msptWeight = config.msptWeight;
+        c.msptScoreCap = config.msptScoreCap;
+        c.pinnedAWorkerId = pinnedId;
+        c.pinnedBWorkerId = config.pinnedBWorkerId;
+        return c.validate();
     }
 
     private String nextWorkerId() {
@@ -101,12 +118,31 @@ public final class SimulationEngine {
         }
     }
 
-    public PlacementMode mode() {
-        return mode;
+    public String pinnedTarget() {
+        return pinnedTarget;
     }
 
-    public void setMode(PlacementMode mode) {
-        this.mode = mode;
+    public String modeLabel() {
+        return pinnedTarget == null ? "adaptive" : "pinned-" + pinnedTarget.replace("worker-", "");
+    }
+
+    public synchronized void setAdaptive() {
+        pinnedTarget = null;
+    }
+
+    public synchronized void setPinnedTarget(String workerId) {
+        pinnedTarget = (workerId == null || workerId.isBlank()) ? null : workerId;
+    }
+
+    /** Convenience for the classic modes; maps onto the general pinned target. */
+    public synchronized void setMode(PlacementMode mode) {
+        if (mode == PlacementMode.PINNED_A) {
+            pinnedTarget = config.pinnedAWorkerId;
+        } else if (mode == PlacementMode.PINNED_B) {
+            pinnedTarget = config.pinnedBWorkerId;
+        } else {
+            pinnedTarget = null;
+        }
     }
 
     public SchedulerConfig config() {
@@ -213,8 +249,11 @@ public final class SimulationEngine {
         }
 
         Map<String, Integer> pending = reservations.pendingByWorker(now);
-        Placement placement = Scheduler.choose(sessionId, player, mode, states,
-                activeByWorker, pending, config, now);
+        String pin = pinnedTarget;
+        PlacementMode effectiveMode = pin != null ? PlacementMode.PINNED_A : PlacementMode.ADAPTIVE;
+        SchedulerConfig effectiveConfig = pin != null ? configFor(pin) : config;
+        Placement placement = Scheduler.choose(sessionId, player, effectiveMode, states,
+                activeByWorker, pending, effectiveConfig, now);
 
         PlacementDecision decision = placement.decision;
         decision.seq = seq.get();

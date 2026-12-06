@@ -132,6 +132,25 @@
 }
 .btn-icon:hover { -fx-text-fill: #ff5d5d; }
 
+.pin-item {
+    -fx-background-color: #0f1620;
+    -fx-text-fill: #c7d2e0;
+    -fx-border-color: #223042;
+    -fx-border-radius: 7;
+    -fx-background-radius: 7;
+    -fx-padding: 5 10 5 10;
+    -fx-alignment: center-left;
+    -fx-font-size: 12px;
+    -fx-cursor: hand;
+}
+.pin-item:hover { -fx-border-color: #4cc2ff; }
+.pin-item-active {
+    -fx-background-color: #16324a;
+    -fx-text-fill: #55ffff;
+    -fx-border-color: #4cc2ff;
+    -fx-font-weight: bold;
+}
+
 /* ---------- decision log table ---------- */
 .table-view {
     -fx-background-color: #121821;

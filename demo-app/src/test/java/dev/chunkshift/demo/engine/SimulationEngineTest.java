@@ -111,6 +111,19 @@ class SimulationEngineTest {
     }
 
     @Test
+    void canPinToAnAddedWorker() {
+        SimulationEngine engine = new SimulationEngine();
+        warmUp(engine);
+        var workerC = engine.addLinkedWorker("Worker C", "host:8083", 3, "fp");
+        runTicks(engine, 40);
+        engine.setPinnedTarget(workerC.id);
+        PlacementResult result = engine.place("PinC");
+        assertEquals(workerC.id, result.placement().selectedWorkerId);
+        engine.setAdaptive();
+        assertNull(engine.pinnedTarget());
+    }
+
+    @Test
     void adaptiveSpreadsSessions() {
         SimulationEngine engine = new SimulationEngine();
         warmUp(engine);

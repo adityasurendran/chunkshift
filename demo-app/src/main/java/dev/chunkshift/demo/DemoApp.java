@@ -72,7 +72,6 @@ public final class DemoApp extends Application {
 
     private final SimulationEngine engine = new SimulationEngine();
     private final Map<String, WorkerCard> cards = new HashMap<>();
-    private final Map<String, ToggleButton> modeButtons = new HashMap<>();
 
     private TableView<PlacementDecision> logTable;
     private TextArea decisionDetail;
@@ -85,6 +84,7 @@ public final class DemoApp extends Application {
     private VBox baseCardsBox;
     private VBox linkedCardsBox;
     private Label linkedHeader;
+    private VBox pinList;
     private final Gson sessionGson = new Gson();
     private SessionServer sessionServer;
 
@@ -167,31 +167,6 @@ public final class DemoApp extends Application {
 
         FlowPane controls = new FlowPane(10, 8);
         controls.setAlignment(Pos.CENTER_LEFT);
-        Label modeLabel = new Label("Mode:");
-        modeLabel.getStyleClass().add("muted");
-
-        ToggleGroup group = new ToggleGroup();
-        HBox modeGroup = new HBox(6);
-        for (PlacementMode mode : PlacementMode.values()) {
-            ToggleButton button = new ToggleButton(mode.id());
-            button.getStyleClass().add("mode-toggle");
-            button.setToggleGroup(group);
-            button.setUserData(mode);
-            button.setTooltip(new Tooltip(switch (mode) {
-                case ADAPTIVE -> "Pick the worker with the most measured headroom (default)";
-                case PINNED_A -> "New sessions always target Worker A (existing sessions don't move)";
-                case PINNED_B -> "New sessions always target Worker B (existing sessions don't move)";
-            }));
-            modeButtons.put(mode.id(), button);
-            modeGroup.getChildren().add(button);
-        }
-        modeButtons.get(PlacementMode.ADAPTIVE.id()).setSelected(true);
-        group.selectedToggleProperty().addListener((obs, old, selected) -> {
-            if (selected != null) {
-                engine.setMode((PlacementMode) selected.getUserData());
-                setStatus("Mode set to " + ((PlacementMode) selected.getUserData()).id());
-            }
-        });
 
         Button spawn = new Button("+ Spawn new session");
         spawn.getStyleClass().addAll("btn", "btn-primary");
@@ -241,7 +216,7 @@ public final class DemoApp extends Application {
         joinButton.setTooltip(new Tooltip("Connect to another Aether app by address"));
         joinButton.setOnAction(e -> showJoinDialog());
 
-        controls.getChildren().addAll(modeLabel, modeGroup, spawn, spawnFive, reset, clearSessions,
+        controls.getChildren().addAll(spawn, spawnFive, reset, clearSessions,
                 export, linkDevice, hostButton, joinButton);
 
         top.getChildren().addAll(titleRow, hint, controls);
@@ -256,6 +231,16 @@ public final class DemoApp extends Application {
         left.setPrefWidth(560);
         left.setFillWidth(true);
         HBox.setHgrow(left, Priority.ALWAYS);
+
+        VBox pinPanel = new VBox(6);
+        pinPanel.getStyleClass().add("panel");
+        pinPanel.setPadding(new Insets(10));
+        Label pinTitle = new Label("Pinned placement — choose a device");
+        pinTitle.getStyleClass().add("panel-title");
+        pinList = new VBox(4);
+        pinList.setFillWidth(true);
+        pinPanel.getChildren().addAll(pinTitle, pinList);
+        left.getChildren().add(pinPanel);
 
         baseCardsBox = new VBox(14);
         baseCardsBox.setFillWidth(true);
@@ -304,6 +289,9 @@ public final class DemoApp extends Application {
             linkedHeader.setManaged(true);
             reorderLinkedCards();
         }
+        if (pinList != null) {
+            rebuildPinList();
+        }
     }
 
     private static boolean isBase(String id) {
@@ -335,9 +323,54 @@ public final class DemoApp extends Application {
             boolean anyLinked = engine.workers().stream().anyMatch(w -> !isBase(w.id));
             linkedHeader.setVisible(anyLinked);
             linkedHeader.setManaged(anyLinked);
+            if (pinList != null) {
+                rebuildPinList();
+            }
             setStatus("Removed " + id + " — its sessions were disconnected");
             refreshUi();
         }
+    }
+
+    private void rebuildPinList() {
+        if (pinList == null) {
+            return;
+        }
+        pinList.getChildren().clear();
+        String current = engine.pinnedTarget();
+        pinList.getChildren().add(pinButton("Adaptive (auto)", null, current == null));
+        for (SimulatedWorker worker : sortedWorkers()) {
+            pinList.getChildren().add(pinButton("Pin → " + worker.label, worker.id,
+                    worker.id.equals(current)));
+        }
+    }
+
+    private Button pinButton(String text, String targetId, boolean active) {
+        Button button = new Button(text);
+        button.getStyleClass().add("pin-item");
+        if (active) {
+            button.getStyleClass().add("pin-item-active");
+        }
+        button.setMaxWidth(Double.MAX_VALUE);
+        button.setOnAction(e -> {
+            if (targetId == null) {
+                engine.setAdaptive();
+                setStatus("Placement: adaptive (auto)");
+            } else {
+                engine.setPinnedTarget(targetId);
+                setStatus("New sessions pinned to " + targetId);
+            }
+            rebuildPinList();
+            refreshUi();
+        });
+        return button;
+    }
+
+    private List<SimulatedWorker> sortedWorkers() {
+        return engine.workers().stream()
+                .sorted(java.util.Comparator
+                        .comparing((SimulatedWorker w) -> !isBase(w.id))
+                        .thenComparing(w -> w.label, String.CASE_INSENSITIVE_ORDER))
+                .toList();
     }
 
     private void rebuildSessions(HBox row, String workerId, List<String> ids, int pending) {
@@ -625,7 +658,7 @@ public final class DemoApp extends Application {
                 pause.play();
             }
         }
-        setStatus("Spawned " + count + " in " + engine.mode().id() + " — " + reserved + " reserved");
+        setStatus("Spawned " + count + " in " + engine.modeLabel() + " — " + reserved + " reserved");
         refreshUi();
     }
 
@@ -789,7 +822,7 @@ public final class DemoApp extends Application {
     private ClusterView buildClusterView() {
         ClusterView view = new ClusterView();
         view.host = SessionServer.localIPv4();
-        view.mode = engine.mode().id();
+        view.mode = engine.modeLabel();
         view.timestampMs = System.currentTimeMillis();
         for (SimulatedWorker worker : engine.workers()) {
             ClusterView.Worker w = new ClusterView.Worker();
