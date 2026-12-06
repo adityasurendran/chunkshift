@@ -55,3 +55,7 @@ node_modules/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Python caches (failover scripts)
+__pycache__/
+*.pyc

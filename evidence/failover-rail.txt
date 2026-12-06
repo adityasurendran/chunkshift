@@ -1,0 +1,109 @@
+Single-writer world failover + in-sync rail demo
+=================================================
+
+Label: LOCAL, one machine, real Paper 1.21.11 + real RCON + real world files.
+This proves the mechanism for the 3-laptop demo; it is not yet three laptops.
+
+## Components
+
+- Primary: runtime/worker-a, Paper 25566, status 8081, RCON 25575.
+- Standby: runtime/worker-standby, a clone of worker-a with the same id/ports,
+  so it can take over the same proxy address.
+- scripts/failover/rcon.py        minimal RCON client
+- scripts/failover/sync_world.py  save-off -> save-all -> copy -> save-on
+- scripts/failover/promote_standby.ps1  start standby after primary death
+- scripts/failover/build_rail.py  builds the minecart loop in chunkshift_arena
+
+Snapshots copy four worlds (world, world_nether, world_the_end,
+chunkshift_arena) with robocopy /MIR while the primary has disk writes paused.
+
+## Persistence proof
+
+1. Summoned a named marker in the primary world:
+     execute in minecraft:chunkshift_arena? no - overworld spawn chunk:
+     forceload add 0 0
+     summon armor_stand 0 100 0 {CustomName:'"ChunkShiftMarker"', ...}
+     data get ... -> "ChunkShiftMarker"
+
+2. Snapshot:
+     [sync] snapshot ['world','world_nether','world_the_end','chunkshift_arena'] in 0.19s
+
+3. Killed the primary process (pid 52612).
+
+4. Promoted the standby:
+     standby promoted pid=11784 dir=.../runtime/worker-standby
+
+5. The standby came up as worker-a on the same 25566/8081 and reported:
+     STANDBY_READY {'workerId':'worker-a','tps':20.35,'msptMedian':1.18}
+
+6. Queried the marker on the standby:
+     data get entity @e[type=minecraft:armor_stand,limit=1] CustomName
+     -> "ChunkShiftMarker" has the following entity data: '"ChunkShiftMarker"'
+
+   => the world (entities/chunks) survived the primary being killed.
+
+7. The proxy saw the same worker return:
+     PROXY mode adaptive
+       worker-a fresh True tps 20.0 mspt 0.27
+       worker-b fresh True tps 20.0 mspt 0.07
+
+## Rail contraption
+
+Built in the arena world (chunkshift_arena) at y=71, radius 4:
+- powered rails on the straights with redstone blocks beneath,
+- normal curved rails at the four corners (powered_rail in 1.21.11 rejects
+  curved shape values),
+- redstone lamps outside the loop,
+- one minecart.
+
+Cart positions sampled 0.8 s apart (real server ticks):
+
+  [3.78, 71.06, 4.5]
+  [4.18, 71.06, 4.5]
+  [4.5,  71.06, -1.99]
+  [-0.79,71.06, -3.5]
+  [-3.5, 71.06, 0.60]
+  [-0.60,71.06, 4.5]
+  [4.5,  71.06, 2.80]
+  [4.0,  71.06, -3.50]
+  [-2.40,71.06, -3.5]
+  [-3.5, 71.06, 2.20]
+  [1.0,  71.06, 4.5]
+
+=> the cart loops continuously. Because it is one authoritative world, every
+   client connected to it sees the same cart at the same time.
+
+## Honest limits
+
+- Single-writer: only one server writes the world at a time. This is not a
+  multi-writer shared world.
+- The standby is a snapshot: on failover, up to one replication interval of
+  recent changes can be lost (here sync was run manually; `--loop 3` gives a
+  ~3 s window).
+- Same-machine test: the standby reused worker-a's identity and ports. For
+  three laptops, the proxy must point at the standby's IP after promotion
+  (or the standby must be a separately registered worker).
+
+## Client visibility proof
+
+A real Mineflayer 1.21.11 client joined through the proxy (pinned to worker-a,
+the cart world) and the server sent the minecart entity:
+
+  MINECARTS_VISIBLE 1
+  t0 ( 2.40, 71.06, -3.50)
+  t1 (-3.50, 71.06, -1.80)
+  t2 (-2.20, 71.06,  4.50)
+  t3 ( 4.90, 71.06,  3.60)
+
+=> a connected client receives the same cart and its movement; with three
+   clients in the same world they all see this same entity state.
+
+## Arena rebuild caveat
+
+The worker plugin rebuilds the arena room on every server start, which removes
+the rails (the minecart entity persists, but the track does not). After a
+restart or standby promotion, re-run:
+
+  python scripts/failover/build_rail.py --pass-file runtime/secrets/rcon.txt
+
+It re-lays the loop and summons a fresh cart in under a second.
