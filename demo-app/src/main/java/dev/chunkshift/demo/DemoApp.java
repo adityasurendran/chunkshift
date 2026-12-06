@@ -35,6 +35,7 @@ import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -90,10 +91,11 @@ public final class DemoApp extends Application {
         Label remaining;
         Label ram;
         Label ramPct;
-        Label sessions;
+        HBox sessions;
         Canvas spark;
         Button toggle;
         Region root;
+        String lastSessionKey = "";
     }
 
     @Override
@@ -156,7 +158,7 @@ public final class DemoApp extends Application {
         hint.getStyleClass().add("hint");
         hint.setWrapText(true);
 
-        HBox controls = new HBox(12);
+        FlowPane controls = new FlowPane(10, 8);
         controls.setAlignment(Pos.CENTER_LEFT);
         Label modeLabel = new Label("Mode:");
         modeLabel.getStyleClass().add("muted");
@@ -203,6 +205,15 @@ public final class DemoApp extends Application {
             refreshUi();
         });
 
+        Button clearSessions = new Button("Clear sessions");
+        clearSessions.getStyleClass().add("btn");
+        clearSessions.setTooltip(new Tooltip("Disconnect all active sessions (players leave)"));
+        clearSessions.setOnAction(e -> {
+            int n = engine.clearSessions();
+            setStatus("Cleared " + n + " active session(s)");
+            refreshUi();
+        });
+
         Button export = new Button("Export decisions (JSONL)");
         export.getStyleClass().add("btn");
         export.setTooltip(new Tooltip("Save the decision log as JSON Lines"));
@@ -213,7 +224,7 @@ public final class DemoApp extends Application {
         linkDevice.setTooltip(new Tooltip("Add another computer by its IP/host and access key"));
         linkDevice.setOnAction(e -> showLinkDeviceDialog());
 
-        controls.getChildren().addAll(modeLabel, modeGroup, spawn, spawnFive, reset, export, linkDevice);
+        controls.getChildren().addAll(modeLabel, modeGroup, spawn, spawnFive, reset, clearSessions, export, linkDevice);
 
         top.getChildren().addAll(titleRow, hint, controls);
         return top;
@@ -268,6 +279,45 @@ public final class DemoApp extends Application {
             setStatus("Removed " + id + " — its sessions were disconnected");
             refreshUi();
         }
+    }
+
+    private void rebuildSessions(HBox row, String workerId, List<String> ids, int pending) {
+        row.getChildren().clear();
+        Label lead = new Label("sessions:");
+        lead.getStyleClass().add("sessions");
+        row.getChildren().add(lead);
+        if (ids.isEmpty() && pending == 0) {
+            Label none = new Label("none");
+            none.getStyleClass().add("sessions-none");
+            row.getChildren().add(none);
+            return;
+        }
+        for (String sessionId : ids) {
+            row.getChildren().add(sessionChip(workerId, sessionId));
+        }
+        if (pending > 0) {
+            Label p = new Label("+" + pending + " pending");
+            p.getStyleClass().add("sessions-none");
+            row.getChildren().add(p);
+        }
+    }
+
+    private Region sessionChip(String workerId, String sessionId) {
+        Label name = new Label(sessionId);
+        name.getStyleClass().add("session-text");
+        Button del = new Button("✕");
+        del.getStyleClass().add("chip-x");
+        del.setTooltip(new Tooltip("Disconnect " + sessionId));
+        del.setOnAction(e -> {
+            if (engine.removeSession(sessionId)) {
+                setStatus("Disconnected " + sessionId + " from " + workerId);
+                refreshUi();
+            }
+        });
+        HBox chip = new HBox(2, name, del);
+        chip.getStyleClass().add("session-chip");
+        chip.setAlignment(Pos.CENTER_LEFT);
+        return chip;
     }
 
     private VBox buildBottom() {
@@ -358,8 +408,8 @@ public final class DemoApp extends Application {
         card.toggle.setTooltip(new Tooltip("Simulate this worker going offline; its sessions disconnect"));
         actions.getChildren().addAll(loadLabel, mobsField, mobsUnit, secsField, secsUnit, inject, card.toggle);
 
-        card.sessions = new Label("sessions: none");
-        card.sessions.getStyleClass().add("sessions");
+        card.sessions = new HBox(4);
+        card.sessions.setAlignment(Pos.CENTER_LEFT);
 
         String id = worker.id;
         inject.setOnAction(e -> {
@@ -714,7 +764,12 @@ public final class DemoApp extends Application {
                 card.state.getStyleClass().add("state-ok");
             }
 
-            card.sessions.setText("sessions: " + active + " active, " + pending + " pending");
+            List<String> sessionIds = engine.sessionIdsOn(worker.id);
+            String sessionKey = String.join(",", sessionIds) + "|" + active + "|" + pending;
+            if (!sessionKey.equals(card.lastSessionKey)) {
+                card.lastSessionKey = sessionKey;
+                rebuildSessions(card.sessions, worker.id, sessionIds, pending);
+            }
             drawSpark(card.spark, worker.historySnapshot(), worker.loadActive(), down);
         }
 

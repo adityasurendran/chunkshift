@@ -155,6 +155,26 @@ class SimulationEngineTest {
         assertEquals(2, engine.workers().size());
     }
 
+    @Test
+    void clearAndRemoveSessions() {
+        SimulationEngine engine = new SimulationEngine();
+        warmUp(engine);
+        PlacementResult a = engine.place("A");
+        engine.confirm(a.sessionId());
+        PlacementResult b = engine.place("B");
+        engine.confirm(b.sessionId());
+        assertEquals(1, engine.activeOn("worker-a"));
+        assertEquals(1, engine.activeOn("worker-b"));
+        assertEquals(1, engine.sessionIdsOn("worker-a").size());
+
+        assertTrue(engine.removeSession(a.sessionId()));
+        assertEquals(0, engine.activeOn("worker-a"));
+
+        assertEquals(1, engine.clearSessions());
+        assertEquals(0, engine.activeOn("worker-b"));
+        assertEquals(0, engine.sessionIdsOn("worker-b").size());
+    }
+
     private static Eligibility eligibilityFor(PlacementDecision decision, String workerId) {
         for (Eligibility eligibility : decision.workers) {
             if (workerId.equals(eligibility.workerId)) {

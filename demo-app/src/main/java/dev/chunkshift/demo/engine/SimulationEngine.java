@@ -31,6 +31,7 @@ public final class SimulationEngine {
     private final SchedulerConfig config = SchedulerConfig.defaults().validate();
     private final ReservationManager reservations = new ReservationManager();
     private final Map<String, Integer> activeByWorker = new HashMap<>();
+    private final Map<String, String> activeSessions = new LinkedHashMap<>();
     private final Map<String, Long> startedAt = new HashMap<>();
     private final List<PlacementDecision> decisions = new ArrayList<>();
     private final AtomicInteger seq = new AtomicInteger();
@@ -128,6 +129,40 @@ public final class SimulationEngine {
         return reservations.pendingCount(id, System.currentTimeMillis());
     }
 
+    /** Session ids currently active on a worker, in join order. */
+    public synchronized List<String> sessionIdsOn(String workerId) {
+        List<String> ids = new ArrayList<>();
+        for (Map.Entry<String, String> e : activeSessions.entrySet()) {
+            if (e.getValue().equals(workerId)) {
+                ids.add(e.getKey());
+            }
+        }
+        return ids;
+    }
+
+    /** Disconnects one active session; returns false if it wasn't active. */
+    public synchronized boolean removeSession(String sessionId) {
+        String workerId = activeSessions.remove(sessionId);
+        if (workerId == null) {
+            return false;
+        }
+        activeByWorker.computeIfPresent(workerId, (k, v) -> Math.max(0, v - 1));
+        return true;
+    }
+
+    /** Disconnects every active session and drops pending reservations. */
+    public synchronized int clearSessions() {
+        int count = activeSessions.size();
+        activeSessions.clear();
+        for (String id : activeByWorker.keySet()) {
+            activeByWorker.put(id, 0);
+        }
+        for (ReservationManager.Reservation r : reservations.snapshot()) {
+            reservations.release(r.sessionId);
+        }
+        return count;
+    }
+
     public synchronized void startLoad(String id, int mobs, long seconds) {
         SimulatedWorker worker = workers.get(id);
         if (worker != null && !worker.isDown()) {
@@ -151,6 +186,7 @@ public final class SimulationEngine {
         worker.setDown(down);
         if (down) {
             activeByWorker.put(id, 0);
+            activeSessions.values().removeIf(w -> w.equals(id));
         }
     }
 
@@ -224,6 +260,7 @@ public final class SimulationEngine {
         }
         String workerId = decision.selectedWorker;
         activeByWorker.merge(workerId, 1, Integer::sum);
+        activeSessions.put(sessionId, workerId);
         decision.outcome = "ACTIVE";
         decision.connectedWorker = workerId;
         Long start = startedAt.remove(sessionId);
