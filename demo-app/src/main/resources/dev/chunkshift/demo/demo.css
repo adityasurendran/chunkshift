@@ -59,6 +59,10 @@
 .panel-title {
     -fx-text-fill: #7d8ba1; -fx-font-size: 11px; -fx-font-weight: bold;
 }
+.section-title {
+    -fx-text-fill: #7d8ba1; -fx-font-size: 11px; -fx-font-weight: bold;
+    -fx-padding: 4 0 0 2;
+}
 
 /* ---------- worker card ---------- */
 .worker-name { -fx-text-fill: #d7e0ea; -fx-font-size: 15px; -fx-font-weight: bold; }

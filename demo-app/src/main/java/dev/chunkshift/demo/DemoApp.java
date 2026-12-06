@@ -24,7 +24,6 @@ import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
-import javafx.scene.control.PasswordField;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
@@ -34,6 +33,8 @@ import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
@@ -80,6 +81,9 @@ public final class DemoApp extends Application {
     private int playerSeq = 0;
     private Stage stage;
     private VBox cardsBox;
+    private VBox baseCardsBox;
+    private VBox linkedCardsBox;
+    private Label linkedHeader;
 
     private static final class WorkerCard {
         Label state;
@@ -120,7 +124,7 @@ public final class DemoApp extends Application {
             scene.getStylesheets().add(css.toExternalForm());
         }
 
-        stage.setTitle("ChunkShift — load-aware placement demo");
+        stage.setTitle("Aether — load-aware placement demo");
         stage.setScene(scene);
         stage.show();
 
@@ -140,7 +144,7 @@ public final class DemoApp extends Application {
 
         HBox titleRow = new HBox(10);
         titleRow.setAlignment(Pos.CENTER_LEFT);
-        Label title = new Label("ChunkShift");
+        Label title = new Label("Aether");
         title.getStyleClass().add("title");
         Label subtitle = new Label("load-aware placement demo");
         subtitle.getStyleClass().add("subtitle");
@@ -239,8 +243,19 @@ public final class DemoApp extends Application {
         left.setFillWidth(true);
         HBox.setHgrow(left, Priority.ALWAYS);
 
+        baseCardsBox = new VBox(14);
+        baseCardsBox.setFillWidth(true);
+        linkedCardsBox = new VBox(14);
+        linkedCardsBox.setFillWidth(true);
+        linkedHeader = new Label("Linked devices · pinned by name");
+        linkedHeader.getStyleClass().add("section-title");
+        linkedHeader.setVisible(false);
+        linkedHeader.setManaged(false);
+
         cardsBox = new VBox(14);
         cardsBox.setFillWidth(true);
+        cardsBox.getChildren().addAll(baseCardsBox, linkedHeader, linkedCardsBox);
+
         for (SimulatedWorker worker : engine.workers()) {
             addWorkerCard(worker);
         }
@@ -266,16 +281,46 @@ public final class DemoApp extends Application {
         WorkerCard card = new WorkerCard();
         Region node = buildWorkerCard(worker, card);
         card.root = node;
-        cardsBox.getChildren().add(node);
         cards.put(worker.id, card);
+        if (isBase(worker.id)) {
+            baseCardsBox.getChildren().add(node);
+        } else {
+            linkedCardsBox.getChildren().add(node);
+            linkedHeader.setVisible(true);
+            linkedHeader.setManaged(true);
+            reorderLinkedCards();
+        }
+    }
+
+    private static boolean isBase(String id) {
+        return "worker-a".equals(id) || "worker-b".equals(id);
+    }
+
+    /** Keeps the linked-device section sorted alphabetically by device name. */
+    private void reorderLinkedCards() {
+        List<SimulatedWorker> linked = engine.workers().stream()
+                .filter(w -> !isBase(w.id))
+                .sorted(java.util.Comparator.comparing(w -> w.label, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+        linkedCardsBox.getChildren().clear();
+        for (SimulatedWorker worker : linked) {
+            WorkerCard card = cards.get(worker.id);
+            if (card != null && card.root != null) {
+                linkedCardsBox.getChildren().add(card.root);
+            }
+        }
     }
 
     private void removeDevice(String id) {
         if (engine.removeWorker(id)) {
             WorkerCard card = cards.remove(id);
             if (card != null && card.root != null) {
-                cardsBox.getChildren().remove(card.root);
+                baseCardsBox.getChildren().remove(card.root);
+                linkedCardsBox.getChildren().remove(card.root);
             }
+            boolean anyLinked = engine.workers().stream().anyMatch(w -> !isBase(w.id));
+            linkedHeader.setVisible(anyLinked);
+            linkedHeader.setManaged(anyLinked);
             setStatus("Removed " + id + " — its sessions were disconnected");
             refreshUi();
         }
@@ -359,7 +404,7 @@ public final class DemoApp extends Application {
         card.state = new Label("ok");
         card.state.getStyleClass().addAll("state-pill", "state-ok");
         header.getChildren().addAll(name, machine, spacer);
-        if (!"worker-a".equals(worker.id) && !"worker-b".equals(worker.id)) {
+        if (!isBase(worker.id)) {
             Button remove = new Button("✕");
             remove.getStyleClass().add("btn-icon");
             remove.setTooltip(new Tooltip("Remove this device from the cluster"));
@@ -597,7 +642,7 @@ public final class DemoApp extends Application {
         Dialog<LinkRequest> dialog = new Dialog<>();
         dialog.initOwner(stage);
         dialog.setTitle("Link a device");
-        dialog.setHeaderText("Add another computer as a ChunkShift worker");
+        dialog.setHeaderText("Add another computer as an Aether worker");
         var css = DemoApp.class.getResource("demo.css");
         if (css != null) {
             dialog.getDialogPane().getStylesheets().add(css.toExternalForm());
@@ -610,8 +655,9 @@ public final class DemoApp extends Application {
         TextField nameField = new TextField("My server");
         TextField addressField = new TextField("127.0.0.1");
         TextField portField = new TextField("8081");
-        PasswordField keyField = new PasswordField();
+        TextField keyField = new TextField();
         keyField.setText(WorkerProbe.randomHex(16));
+        keyField.setPrefWidth(240);
         TextField capacityField = new TextField("3");
         Label result = new Label();
         result.setWrapText(true);
@@ -619,6 +665,9 @@ public final class DemoApp extends Application {
 
         Button generate = new Button("Generate");
         generate.getStyleClass().add("btn");
+        Button copyKey = new Button("Copy");
+        copyKey.getStyleClass().add("btn");
+        copyKey.setTooltip(new Tooltip("Copy the access key to the clipboard"));
         Button test = new Button("Test connection");
         test.getStyleClass().add("btn");
 
@@ -629,15 +678,16 @@ public final class DemoApp extends Application {
         grid.addRow(0, new Label("Name"), nameField);
         grid.addRow(1, new Label("Host / IP"), addressField);
         grid.addRow(2, new Label("Status port"), portField);
-        HBox keyRow = new HBox(6, keyField, generate);
+        HBox keyRow = new HBox(6, keyField, generate, copyKey);
         HBox.setHgrow(keyField, Priority.ALWAYS);
         grid.add(new Label("Access key"), 0, 3);
         grid.add(keyRow, 1, 3);
         grid.addRow(4, new Label("Capacity"), capacityField);
         grid.add(test, 1, 5);
         grid.add(result, 0, 6, 2, 1);
-        Label hint = new Label("In the real project the proxy polls this address with this key every second for live telemetry. "
-                + "This demo can't host real Paper, so a linked device's load is simulated — use Test connection to check a real worker.");
+        Label hint = new Label("On the other laptop, run the worker plugin with this same key (config.yml → http.token) "
+                + "and note its IP + status port. Enter them here and press Link. Test connection verifies a real worker; "
+                + "this demo simulates a linked device's load.");
         hint.setWrapText(true);
         hint.getStyleClass().add("probe-result");
         hint.setMaxWidth(380);
@@ -645,6 +695,13 @@ public final class DemoApp extends Application {
         dialog.getDialogPane().setContent(grid);
 
         generate.setOnAction(e -> keyField.setText(WorkerProbe.randomHex(16)));
+        copyKey.setOnAction(e -> {
+            ClipboardContent content = new ClipboardContent();
+            content.putString(keyField.getText());
+            Clipboard.getSystemClipboard().setContent(content);
+            result.setTextFill(Color.web("#3ddc84"));
+            result.setText("Access key copied to clipboard.");
+        });
         test.setOnAction(e -> {
             result.setTextFill(Color.web("#7d8ba1"));
             result.setText("Testing…");

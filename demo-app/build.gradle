@@ -9,6 +9,7 @@ javafx {
 }
 
 application {
+    applicationName = 'Aether'
     mainClass = 'dev.chunkshift.demo.Main'
     applicationDefaultJvmArgs = ['-Xmx512m']
 }
