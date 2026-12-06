@@ -48,6 +48,7 @@ import javafx.stage.Stage;
 import javafx.util.Duration;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.HashMap;
@@ -84,6 +85,8 @@ public final class DemoApp extends Application {
     private VBox baseCardsBox;
     private VBox linkedCardsBox;
     private Label linkedHeader;
+    private final Gson sessionGson = new Gson();
+    private SessionServer sessionServer;
 
     private static final class WorkerCard {
         Label state;
@@ -228,7 +231,18 @@ public final class DemoApp extends Application {
         linkDevice.setTooltip(new Tooltip("Add another computer by its IP/host and access key"));
         linkDevice.setOnAction(e -> showLinkDeviceDialog());
 
-        controls.getChildren().addAll(modeLabel, modeGroup, spawn, spawnFive, reset, clearSessions, export, linkDevice);
+        Button hostButton = new Button("Host session");
+        hostButton.getStyleClass().add("btn");
+        hostButton.setTooltip(new Tooltip("Share your cluster so another Aether app on your LAN can join"));
+        hostButton.setOnAction(e -> toggleHost(hostButton));
+
+        Button joinButton = new Button("Join session…");
+        joinButton.getStyleClass().add("btn");
+        joinButton.setTooltip(new Tooltip("Connect to another Aether app by address"));
+        joinButton.setOnAction(e -> showJoinDialog());
+
+        controls.getChildren().addAll(modeLabel, modeGroup, spawn, spawnFive, reset, clearSessions,
+                export, linkDevice, hostButton, joinButton);
 
         top.getChildren().addAll(titleRow, hint, controls);
         return top;
@@ -772,6 +786,199 @@ public final class DemoApp extends Application {
         }
     }
 
+    private ClusterView buildClusterView() {
+        ClusterView view = new ClusterView();
+        view.host = SessionServer.localIPv4();
+        view.mode = engine.mode().id();
+        view.timestampMs = System.currentTimeMillis();
+        for (SimulatedWorker worker : engine.workers()) {
+            ClusterView.Worker w = new ClusterView.Worker();
+            w.id = worker.id;
+            w.label = worker.label;
+            w.machine = worker.machine;
+            w.mspt = worker.median();
+            w.p95 = worker.p95();
+            w.ramUsedMb = worker.usedRamMb(engine.activeOn(worker.id));
+            w.ramTotalMb = worker.maxRamMb;
+            w.active = engine.activeOn(worker.id);
+            w.pending = engine.pendingOn(worker.id);
+            w.capacity = worker.capacity;
+            w.loadMobs = worker.loadActive() ? worker.loadMobs() : 0;
+            w.loadActive = worker.loadActive();
+            w.down = worker.isDown();
+            view.workers.add(w);
+        }
+        return view;
+    }
+
+    private void toggleHost(Button hostButton) {
+        if (sessionServer != null) {
+            sessionServer.close();
+            sessionServer = null;
+            hostButton.setText("Host session");
+            setStatus("Stopped hosting the session");
+            return;
+        }
+        try {
+            sessionServer = new SessionServer(0, () -> sessionGson.toJson(buildClusterView()));
+            hostButton.setText("Stop hosting");
+            String address = SessionServer.localIPv4() + ":" + sessionServer.port();
+            setStatus("Hosting on " + address + " — share that with your friend");
+            showHostDialog(address);
+        } catch (IOException ex) {
+            setStatus("Could not start hosting: " + ex.getMessage());
+        }
+    }
+
+    private void showHostDialog(String address) {
+        Dialog<Void> dialog = new Dialog<>();
+        dialog.initOwner(stage);
+        dialog.setTitle("Hosting a session");
+        dialog.setHeaderText("Share this address with your friend");
+        var css = DemoApp.class.getResource("demo.css");
+        if (css != null) {
+            dialog.getDialogPane().getStylesheets().add(css.toExternalForm());
+        }
+        dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+
+        TextField addr = new TextField(address);
+        addr.setEditable(false);
+        addr.setPrefWidth(220);
+        Button copy = new Button("Copy");
+        copy.getStyleClass().add("btn");
+        copy.setOnAction(e -> {
+            ClipboardContent content = new ClipboardContent();
+            content.putString(addr.getText());
+            Clipboard.getSystemClipboard().setContent(content);
+        });
+        Label hint = new Label("Keep “Host session” on. In the other app choose “Join session…” and paste this address.");
+        hint.setWrapText(true);
+        hint.getStyleClass().add("probe-result");
+        hint.setMaxWidth(300);
+        VBox content = new VBox(8, new HBox(8, addr, copy), hint);
+        content.setPadding(new Insets(8));
+        dialog.getDialogPane().setContent(content);
+        dialog.show();
+    }
+
+    private void showJoinDialog() {
+        Dialog<String> dialog = new Dialog<>();
+        dialog.initOwner(stage);
+        dialog.setTitle("Join a session");
+        dialog.setHeaderText("Enter the host's session address");
+        var css = DemoApp.class.getResource("demo.css");
+        if (css != null) {
+            dialog.getDialogPane().getStylesheets().add(css.toExternalForm());
+        }
+        ButtonType joinType = new ButtonType("Connect", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(joinType, ButtonType.CANCEL);
+
+        TextField addressField = new TextField("127.0.0.1:7777");
+        addressField.setPrefWidth(220);
+        Label hint = new Label("Ask the host to press “Host session” and give you the IP:port it shows.");
+        hint.setWrapText(true);
+        hint.getStyleClass().add("probe-result");
+        hint.setMaxWidth(320);
+        GridPane grid = new GridPane();
+        grid.setHgap(10);
+        grid.setVgap(10);
+        grid.setPadding(new Insets(8));
+        grid.addRow(0, new Label("Host address"), addressField);
+        grid.add(hint, 0, 1, 2, 1);
+        dialog.getDialogPane().setContent(grid);
+        dialog.setResultConverter(bt -> bt == joinType ? addressField.getText().trim() : null);
+        dialog.showAndWait().ifPresent(this::openJoinedWindow);
+    }
+
+    private void openJoinedWindow(String address) {
+        String host = address;
+        int port = 7777;
+        int idx = address.lastIndexOf(':');
+        if (idx > 0) {
+            host = address.substring(0, idx).trim();
+            int parsed = parsePort(address.substring(idx + 1));
+            if (parsed > 0) {
+                port = parsed;
+            }
+        }
+        SessionClient client = new SessionClient(host, port);
+        Stage window = new Stage();
+        window.initOwner(stage);
+        window.setTitle("Aether — connected to " + host + ":" + port);
+
+        TextArea area = new TextArea();
+        area.getStyleClass().add("code-area");
+        area.setEditable(false);
+        area.setText("Connecting to " + host + ":" + port + "…");
+        BorderPane pane = new BorderPane(area);
+        pane.setPadding(new Insets(10));
+        pane.setStyle("-fx-background-color: #0b0f14;");
+        Scene scene = new Scene(pane, 580, 440);
+        var css = DemoApp.class.getResource("demo.css");
+        if (css != null) {
+            scene.getStylesheets().add(css.toExternalForm());
+        }
+        window.setScene(scene);
+        window.show();
+
+        Timeline refresh = new Timeline(new KeyFrame(Duration.millis(1000), e -> area.setText(formatRemote(client))));
+        refresh.setCycleCount(Timeline.INDEFINITE);
+        refresh.play();
+        window.setOnHidden(e -> {
+            refresh.stop();
+            client.close();
+        });
+    }
+
+    private String formatRemote(SessionClient client) {
+        if (client.latest().isEmpty()) {
+            return "Connecting…\n\n" + (client.error() == null ? "" : client.error());
+        }
+        try {
+            ClusterView view = sessionGson.fromJson(client.latest(), ClusterView.class);
+            if (view == null || view.workers == null) {
+                return "No cluster data from the host.";
+            }
+            StringBuilder sb = new StringBuilder();
+            sb.append("Host: ").append(view.host == null ? "?" : view.host)
+                    .append("    mode: ").append(view.mode == null ? "?" : view.mode).append('\n');
+            if (client.error() != null) {
+                sb.append("(last poll: ").append(client.error()).append(")\n");
+            }
+            sb.append('\n');
+            sb.append(String.format("%-12s %-8s %-12s %-6s %s%n", "device", "mspt", "ram used", "slots", "state"));
+            for (ClusterView.Worker w : view.workers) {
+                String state = w.down ? "down" : (w.loadActive ? "load" : "ok");
+                sb.append(String.format("%-12s %-8s %-12s %-6s %s%n",
+                        truncate(w.label, 12),
+                        fmt(w.mspt),
+                        formatRamPair(w.ramUsedMb, w.ramTotalMb),
+                        w.active + "/" + w.capacity,
+                        state));
+            }
+            return sb.toString();
+        } catch (Exception ex) {
+            return "Could not read the host's data: " + ex.getMessage();
+        }
+    }
+
+    private static String truncate(String text, int max) {
+        if (text == null) {
+            return "";
+        }
+        return text.length() <= max ? text : text.substring(0, Math.max(0, max - 1)) + "…";
+    }
+
+    private static String formatRamPair(double usedMb, double totalMb) {
+        if (totalMb >= 1024) {
+            if (usedMb >= 1024) {
+                return String.format("%.1f/%.0f GB", usedMb / 1024.0, totalMb / 1024.0);
+            }
+            return String.format("%.0f MB/%.0f GB", usedMb, totalMb / 1024.0);
+        }
+        return String.format("%.0f/%.0f MB", usedMb, totalMb);
+    }
+
     private void setStatus(String message) {
         if (statusLabel != null) {
             statusLabel.setText(message);
@@ -801,7 +1008,7 @@ public final class DemoApp extends Application {
             double usedMb = worker.usedRamMb(active);
             double ramPct = usedMb / worker.maxRamMb * 100.0;
             boolean ramHot = ramPct > 70.0;
-            card.ram.setText(formatRam(usedMb));
+            card.ram.setText(formatRamPair(usedMb, worker.maxRamMb));
             card.ramPct.setText(String.format("%.0f%%", ramPct));
             card.ram.setTextFill(Color.web(ramHot ? RED : TEXT));
             card.ramPct.setTextFill(Color.web(ramHot ? RED : TEXT));
