@@ -15,6 +15,9 @@ import java.util.concurrent.ConcurrentLinkedDeque;
  */
 public final class SimulatedWorker {
 
+    /** Extra tick cost per active player, so more sessions means more load. */
+    private static final double PER_SESSION_MSPT = 1.5;
+
     public final String id;
     public final String label;
     public final String machine;
@@ -69,13 +72,13 @@ public final class SimulatedWorker {
         this.loadRemainingMs = 0;
     }
 
-    /** Simulates one 50 ms server tick. */
-    public void tick() {
+    /** Simulates one 50 ms server tick. Active players add real tick load. */
+    public void tick(int activeSessions) {
         if (down) {
             receivedAtMs = 0;
             return;
         }
-        double mspt = baseMspt;
+        double mspt = baseMspt + activeSessions * PER_SESSION_MSPT;
         if (loadActive) {
             // 600 mobs -> ~10 ms, matching the recorded single-machine run.
             mspt += loadMobs / 60.0;

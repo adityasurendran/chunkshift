@@ -95,6 +95,54 @@ class SimulationEngineTest {
         assertEquals("RETRY", result.placement().decision.outcome);
     }
 
+    @Test
+    void pinnedConcentratesSessionsOnOneWorker() {
+        SimulationEngine engine = new SimulationEngine();
+        engine.setMode(PlacementMode.PINNED_A);
+        warmUp(engine);
+        for (int i = 0; i < 4; i++) {
+            PlacementResult result = engine.place("Pinned" + i);
+            if (result.reserved()) {
+                engine.confirm(result.sessionId());
+            }
+        }
+        assertEquals(4, engine.activeOn("worker-a"));
+        assertEquals(0, engine.activeOn("worker-b"));
+    }
+
+    @Test
+    void adaptiveSpreadsSessions() {
+        SimulationEngine engine = new SimulationEngine();
+        warmUp(engine);
+        for (int i = 0; i < 4; i++) {
+            PlacementResult result = engine.place("Adaptive" + i);
+            if (result.reserved()) {
+                engine.confirm(result.sessionId());
+            }
+        }
+        assertTrue(engine.activeOn("worker-a") > 0);
+        assertTrue(engine.activeOn("worker-b") > 0);
+    }
+
+    @Test
+    void sessionsAddTickLoad() {
+        SimulationEngine engine = new SimulationEngine();
+        warmUp(engine);
+        engine.setActiveSessions("worker-a", 4);
+        runTicks(engine, 60);
+        assertTrue(engine.worker("worker-a").median() > 3.0,
+                "active players should raise the worker's median MSPT");
+    }
+
+    @Test
+    void addedWorkerJoinsAdaptivePool() {
+        SimulationEngine engine = new SimulationEngine();
+        warmUp(engine);
+        var workerC = engine.addWorker();
+        assertEquals("worker-c", workerC.id);
+        assertEquals(3, engine.workers().size());
+    }
+
     private static Eligibility eligibilityFor(PlacementDecision decision, String workerId) {
         for (Eligibility eligibility : decision.workers) {
             if (workerId.equals(eligibility.workerId)) {

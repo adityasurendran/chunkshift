@@ -20,6 +20,7 @@ import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
@@ -71,6 +72,7 @@ public final class DemoApp extends Application {
     private Label statusLabel;
     private int playerSeq = 0;
     private Stage stage;
+    private VBox cardsBox;
 
     private static final class WorkerCard {
         Label state;
@@ -161,8 +163,8 @@ public final class DemoApp extends Application {
             button.setUserData(mode);
             button.setTooltip(new Tooltip(switch (mode) {
                 case ADAPTIVE -> "Pick the worker with the most measured headroom (default)";
-                case PINNED_A -> "Always target Worker A (baseline); still checks capacity/staleness";
-                case PINNED_B -> "Always target Worker B (baseline); still checks capacity/staleness";
+                case PINNED_A -> "New sessions always target Worker A (existing sessions don't move)";
+                case PINNED_B -> "New sessions always target Worker B (existing sessions don't move)";
             }));
             modeButtons.put(mode.id(), button);
             modeGroup.getChildren().add(button);
@@ -180,6 +182,11 @@ public final class DemoApp extends Application {
         spawn.setTooltip(new Tooltip("Place a new session using the current mode"));
         spawn.setOnAction(e -> spawnSession());
 
+        Button spawnFive = new Button("Spawn ×5");
+        spawnFive.getStyleClass().add("btn");
+        spawnFive.setTooltip(new Tooltip("Place five sessions at once — handy for showing pinned vs adaptive"));
+        spawnFive.setOnAction(e -> spawnMultiple(5));
+
         Button reset = new Button("Reset arenas");
         reset.getStyleClass().add("btn");
         reset.setTooltip(new Tooltip("Clear injected load on both workers"));
@@ -194,7 +201,17 @@ public final class DemoApp extends Application {
         export.setTooltip(new Tooltip("Save the decision log as JSON Lines"));
         export.setOnAction(e -> exportDecisions());
 
-        controls.getChildren().addAll(modeLabel, modeGroup, spawn, reset, export);
+        Button addDevice = new Button("+ Add device");
+        addDevice.getStyleClass().add("btn");
+        addDevice.setTooltip(new Tooltip("Add another worker to the cluster; adaptive placement will use it"));
+        addDevice.setOnAction(e -> {
+            SimulatedWorker worker = engine.addWorker();
+            addWorkerCard(worker);
+            setStatus("Added " + worker.id + " — adaptive placement now considers it");
+            refreshUi();
+        });
+
+        controls.getChildren().addAll(modeLabel, modeGroup, spawn, spawnFive, reset, export, addDevice);
 
         top.getChildren().addAll(titleRow, hint, controls);
         return top;
@@ -209,14 +226,18 @@ public final class DemoApp extends Application {
         left.setFillWidth(true);
         HBox.setHgrow(left, Priority.ALWAYS);
 
-        VBox cardsBox = new VBox(14);
+        cardsBox = new VBox(14);
         cardsBox.setFillWidth(true);
         for (SimulatedWorker worker : engine.workers()) {
-            WorkerCard card = new WorkerCard();
-            cardsBox.getChildren().add(buildWorkerCard(worker, card));
-            cards.put(worker.id, card);
+            addWorkerCard(worker);
         }
-        left.getChildren().add(cardsBox);
+        ScrollPane scroller = new ScrollPane(cardsBox);
+        scroller.getStyleClass().add("worker-scroll");
+        scroller.setFitToWidth(true);
+        scroller.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroller.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        VBox.setVgrow(scroller, Priority.ALWAYS);
+        left.getChildren().add(scroller);
 
         VBox right = new VBox(14);
         right.setPrefWidth(640);
@@ -226,6 +247,12 @@ public final class DemoApp extends Application {
 
         center.getChildren().addAll(left, right);
         return center;
+    }
+
+    private void addWorkerCard(SimulatedWorker worker) {
+        WorkerCard card = new WorkerCard();
+        cardsBox.getChildren().add(buildWorkerCard(worker, card));
+        cards.put(worker.id, card);
     }
 
     private VBox buildBottom() {
@@ -359,20 +386,19 @@ public final class DemoApp extends Application {
         logTable.setPlaceholder(new Label("No sessions yet — press “+ Spawn new session” to place one."));
 
         logTable.getColumns().addAll(
-                column("time", 100, d -> d.timestamp.substring(11, 19)),
-                column("session", 66, d -> d.sessionId),
-                column("mode", 72, d -> d.mode),
-                column("A mspt", 62, d -> fmt(medianFor(d, "worker-a"))),
-                column("B mspt", 62, d -> fmt(medianFor(d, "worker-b"))),
-                coloredColumn("chosen", 74, d -> d.selectedWorker == null ? "RETRY" : d.selectedWorker,
+                column("time", 92, d -> d.timestamp.substring(11, 19)),
+                column("session", 62, d -> d.sessionId),
+                column("mode", 70, d -> d.mode),
+                column("worker mspt", 150, this::msptSummary),
+                coloredColumn("chosen", 72, d -> d.selectedWorker == null ? "RETRY" : d.selectedWorker,
                         item -> "RETRY".equals(item) ? "cell-retry" : "cell-chosen"),
-                coloredColumn("outcome", 70, d -> d.outcome,
+                coloredColumn("outcome", 68, d -> d.outcome,
                         item -> switch (item) {
                             case "ACTIVE" -> "cell-active";
                             case "RETRY" -> "cell-failed";
                             default -> "cell-pending";
                         }),
-                column("reason", 300, d -> d.reason));
+                column("reason", 280, d -> d.reason));
 
         VBox.setVgrow(logTable, Priority.ALWAYS);
         panel.getChildren().addAll(headingRow, logTable);
@@ -444,6 +470,26 @@ public final class DemoApp extends Application {
         } else {
             setStatus("Spawned " + result.sessionId() + " → RETRY (no eligible worker)");
         }
+        refreshUi();
+    }
+
+    private void spawnMultiple(int count) {
+        int reserved = 0;
+        for (int i = 0; i < count; i++) {
+            playerSeq++;
+            PlacementResult result = engine.place("Player" + playerSeq);
+            if (result.reserved()) {
+                reserved++;
+                long delayMs = 500 + (long) (Math.random() * 600);
+                PauseTransition pause = new PauseTransition(Duration.millis(delayMs));
+                pause.setOnFinished(e -> {
+                    engine.confirm(result.sessionId());
+                    refreshUi();
+                });
+                pause.play();
+            }
+        }
+        setStatus("Spawned " + count + " in " + engine.mode().id() + " — " + reserved + " reserved");
         refreshUi();
     }
 
@@ -621,13 +667,19 @@ public final class DemoApp extends Application {
         g.setLineDashes(0);
     }
 
-    private static double medianFor(PlacementDecision decision, String workerId) {
+    private String msptSummary(PlacementDecision decision) {
+        StringBuilder sb = new StringBuilder();
         for (Eligibility e : decision.workers) {
-            if (workerId.equals(e.workerId)) {
-                return e.msptMedian;
+            if (sb.length() > 0) {
+                sb.append("  ");
             }
+            sb.append(shortId(e.workerId)).append(' ').append(fmt(e.msptMedian));
         }
-        return Double.NaN;
+        return sb.toString();
+    }
+
+    private static String shortId(String workerId) {
+        return workerId.startsWith("worker-") ? workerId.substring("worker-".length()) : workerId;
     }
 
     private static double tps(double median) {

@@ -47,9 +47,22 @@ public final class SimulationEngine {
         activeByWorker.put(worker.id, 0);
     }
 
+    /** Adds a new worker to the running cluster and returns it. */
+    public synchronized SimulatedWorker addWorker() {
+        int index = workers.size();
+        String tag = index < 26 ? String.valueOf((char) ('a' + index)) : String.valueOf(index + 1);
+        String id = "worker-" + tag;
+        String label = "Worker " + tag.toUpperCase() + " (added)";
+        double baseMspt = 1.05 + Math.random() * 0.5;
+        SimulatedWorker worker = new SimulatedWorker(id, label, "added-device-" + (index + 1),
+                3, baseMspt, 0.20, 4096);
+        add(worker);
+        return worker;
+    }
+
     public synchronized void advanceTick() {
         for (SimulatedWorker worker : workers.values()) {
-            worker.tick();
+            worker.tick(activeByWorker.getOrDefault(worker.id, 0));
         }
     }
 

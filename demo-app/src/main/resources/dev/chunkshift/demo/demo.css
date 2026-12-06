@@ -6,6 +6,19 @@
     -fx-font-family: "Segoe UI", system-ui, sans-serif;
 }
 
+/* ---------- scroll container for the worker cards ---------- */
+.worker-scroll {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 0;
+}
+.worker-scroll > .viewport { -fx-background-color: transparent; }
+.worker-scroll .scroll-bar:vertical { -fx-background-color: transparent; }
+.worker-scroll .scroll-bar .thumb { -fx-background-color: #2a3a4d; -fx-background-radius: 6; }
+.worker-scroll .scroll-bar .increment-button,
+.worker-scroll .scroll-bar .decrement-button { -fx-background-color: transparent; -fx-padding: 0; }
+
 /* ---------- text ---------- */
 .title { -fx-text-fill: #4cc2ff; -fx-font-size: 22px; -fx-font-weight: bold; }
 .subtitle { -fx-text-fill: #7d8ba1; -fx-font-size: 13px; }
