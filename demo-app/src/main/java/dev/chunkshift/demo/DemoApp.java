@@ -91,6 +91,12 @@ public final class DemoApp extends Application {
     public void start(Stage stage) {
         this.stage = stage;
 
+        // Pre-warm the rolling tick windows so the very first placement is not
+        // rejected for "warming up" (the scheduler needs minWindowTicks samples).
+        for (int i = 0; i < 40; i++) {
+            engine.advanceTick();
+        }
+
         BorderPane root = new BorderPane();
         root.setTop(buildTop());
         root.setCenter(buildCenter());
@@ -106,6 +112,11 @@ public final class DemoApp extends Application {
         stage.setTitle("ChunkShift — load-aware placement demo");
         stage.setScene(scene);
         stage.show();
+
+        // Drive the simulation at 20 ticks/second (Minecraft's tick rate).
+        Timeline ticker = new Timeline(new KeyFrame(Duration.millis(50), e -> engine.advanceTick()));
+        ticker.setCycleCount(Timeline.INDEFINITE);
+        ticker.play();
 
         Timeline refresh = new Timeline(new KeyFrame(Duration.millis(100), e -> refreshUi()));
         refresh.setCycleCount(Timeline.INDEFINITE);
