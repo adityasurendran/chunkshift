@@ -19,6 +19,7 @@ public final class SimulatedWorker {
     public final String label;
     public final String machine;
     public final int capacity;
+    public final int maxRamMb;
 
     private final double baseMspt;
     private final double noise;
@@ -33,13 +34,14 @@ public final class SimulatedWorker {
     private volatile long receivedAtMs;
 
     public SimulatedWorker(String id, String label, String machine, int capacity,
-                           double baseMspt, double noise) {
+                           double baseMspt, double noise, int maxRamMb) {
         this.id = id;
         this.label = label;
         this.machine = machine;
         this.capacity = capacity;
         this.baseMspt = baseMspt;
         this.noise = noise;
+        this.maxRamMb = maxRamMb;
     }
 
     public boolean isDown() {
@@ -161,5 +163,18 @@ public final class SimulatedWorker {
             out[i++] = v;
         }
         return out;
+    }
+
+    /** Simulated resident memory: idle baseline + injected load + per-session overhead. */
+    public double usedRamMb(int activeSessions) {
+        double base = maxRamMb * 0.28;
+        double load = loadActive ? loadMobs * 1.6 : 0.0;
+        double sessions = activeSessions * 160.0;
+        return Math.min(maxRamMb, base + load + sessions);
+    }
+
+    /** Percentage of this worker's memory in use (0–100). */
+    public double ramPercent(int activeSessions) {
+        return usedRamMb(activeSessions) / maxRamMb * 100.0;
     }
 }

@@ -24,6 +24,7 @@ import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
@@ -79,6 +80,8 @@ public final class DemoApp extends Application {
         Label slots;
         Label load;
         Label remaining;
+        Label ram;
+        Label ramPct;
         Label sessions;
         Canvas spark;
         Button toggle;
@@ -253,41 +256,52 @@ public final class DemoApp extends Application {
         GridPane metrics = new GridPane();
         metrics.setHgap(8);
         metrics.setVgap(6);
-        card.median = metric(metrics, 0, "median mspt");
-        card.p95 = metric(metrics, 1, "p95 mspt");
-        card.tps = metric(metrics, 2, "tps");
-        card.slots = metric(metrics, 3, "slots");
-        card.load = metric(metrics, 4, "load mobs");
-        card.remaining = metric(metrics, 5, "load left");
+        card.median = metric(metrics, 0, 0, "median mspt");
+        card.p95 = metric(metrics, 1, 0, "p95 mspt");
+        card.tps = metric(metrics, 2, 0, "tps");
+        card.slots = metric(metrics, 3, 0, "slots");
+        card.load = metric(metrics, 0, 1, "load mobs");
+        card.remaining = metric(metrics, 1, 1, "load left");
+        card.ram = metric(metrics, 2, 1, "ram");
+        card.ramPct = metric(metrics, 3, 1, "ram used");
 
         card.spark = new Canvas(500, 48);
         Label legend = new Label("sparkline · dashed line = 45 ms MSPT cap");
         legend.getStyleClass().add("card-legend");
 
-        HBox actions = new HBox(8);
-        Button load600 = new Button("Load 600 · 60s");
-        load600.getStyleClass().add("btn");
-        load600.setTooltip(new Tooltip("Inject 600 mobs; the load expires on its own"));
-        Button load1200 = new Button("Load 1200 · 60s");
-        load1200.getStyleClass().add("btn");
-        load1200.setTooltip(new Tooltip("Inject 1200 mobs; the load expires on its own"));
+        HBox actions = new HBox(6);
+        actions.setAlignment(Pos.CENTER_LEFT);
+        Label loadLabel = new Label("Load");
+        loadLabel.getStyleClass().add("muted");
+        TextField mobsField = new TextField("600");
+        mobsField.getStyleClass().add("num-field");
+        mobsField.setPrefWidth(62);
+        mobsField.setTooltip(new Tooltip("Number of mobs to spawn (1–5000)"));
+        Label mobsUnit = new Label("mobs");
+        mobsUnit.getStyleClass().add("muted");
+        TextField secsField = new TextField("60");
+        secsField.getStyleClass().add("num-field");
+        secsField.setPrefWidth(48);
+        secsField.setTooltip(new Tooltip("How long the load runs, in seconds"));
+        Label secsUnit = new Label("s");
+        secsUnit.getStyleClass().add("muted");
+        Button inject = new Button("Inject");
+        inject.getStyleClass().add("btn");
+        inject.setTooltip(new Tooltip("Inject a bounded mob load for the chosen duration"));
         card.toggle = new Button("Take down");
         card.toggle.getStyleClass().addAll("btn", "btn-danger");
         card.toggle.setTooltip(new Tooltip("Simulate this worker going offline; its sessions disconnect"));
-        actions.getChildren().addAll(load600, load1200, card.toggle);
+        actions.getChildren().addAll(loadLabel, mobsField, mobsUnit, secsField, secsUnit, inject, card.toggle);
 
         card.sessions = new Label("sessions: none");
         card.sessions.getStyleClass().add("sessions");
 
         String id = worker.id;
-        load600.setOnAction(e -> {
-            engine.startLoad(id, 600, 60);
-            setStatus("Injected 600 mobs on " + id + " for 60s");
-            refreshUi();
-        });
-        load1200.setOnAction(e -> {
-            engine.startLoad(id, 1200, 60);
-            setStatus("Injected 1200 mobs on " + id + " for 60s");
+        inject.setOnAction(e -> {
+            int mobs = clampInt(mobsField.getText(), 600, 1, 5000);
+            int secs = clampInt(secsField.getText(), 60, 1, 3600);
+            engine.startLoad(id, mobs, secs);
+            setStatus("Injected " + mobs + " mobs on " + id + " for " + secs + "s");
             refreshUi();
         });
         card.toggle.setOnAction(e -> {
@@ -302,13 +316,13 @@ public final class DemoApp extends Application {
         return box;
     }
 
-    private Label metric(GridPane grid, int column, String key) {
+    private Label metric(GridPane grid, int column, int row, String key) {
         Label k = new Label(key);
         k.getStyleClass().add("metric-key");
         Label v = new Label("—");
         v.getStyleClass().add("metric-value");
         VBox cell = new VBox(2, k, v);
-        grid.add(cell, column, 0);
+        grid.add(cell, column, row);
         GridPane.setHgrow(cell, Priority.ALWAYS);
         return v;
     }
@@ -471,6 +485,14 @@ public final class DemoApp extends Application {
             card.load.setStyle("-fx-text-fill: " + (worker.loadActive() ? AMBER : TEXT) + ";");
             card.remaining.setText(worker.loadActive() ? (worker.loadRemainingMs() / 1000) + "s" : "—");
 
+            double usedMb = worker.usedRamMb(active);
+            double ramPct = usedMb / worker.maxRamMb * 100.0;
+            boolean ramHot = ramPct > 70.0;
+            card.ram.setText(formatRam(usedMb));
+            card.ramPct.setText(String.format("%.0f%%", ramPct));
+            card.ram.setTextFill(Color.web(ramHot ? RED : TEXT));
+            card.ramPct.setTextFill(Color.web(ramHot ? RED : TEXT));
+
             card.state.getStyleClass().removeAll("state-ok", "state-load", "state-down", "state-warm");
             if (down) {
                 card.state.setText("down");
@@ -606,5 +628,18 @@ public final class DemoApp extends Application {
             return "—";
         }
         return value >= 10 ? String.format("%.1f", value) : String.format("%.2f", value);
+    }
+
+    private static String formatRam(double mb) {
+        return mb >= 1024 ? String.format("%.1f GB", mb / 1024.0) : String.format("%.0f MB", mb);
+    }
+
+    private static int clampInt(String text, int fallback, int min, int max) {
+        try {
+            int value = Integer.parseInt(text.trim());
+            return Math.max(min, Math.min(max, value));
+        } catch (NumberFormatException ex) {
+            return fallback;
+        }
     }
 }

@@ -38,8 +38,8 @@ public final class SimulationEngine {
     private volatile PlacementMode mode = PlacementMode.ADAPTIVE;
 
     public SimulationEngine() {
-        add(new SimulatedWorker("worker-a", "Worker A (laptop)", "laptop-nucbox-k10", 4, 0.55, 0.10));
-        add(new SimulatedWorker("worker-b", "Worker B (Raspberry Pi 5)", "raspberry-pi-5-8gb", 3, 0.95, 0.18));
+        add(new SimulatedWorker("worker-a", "Worker A (laptop)", "laptop-nucbox-k10", 4, 0.55, 0.10, 8192));
+        add(new SimulatedWorker("worker-b", "Worker B (Raspberry Pi 5)", "raspberry-pi-5-8gb", 3, 0.95, 0.18, 4096));
     }
 
     public void add(SimulatedWorker worker) {
