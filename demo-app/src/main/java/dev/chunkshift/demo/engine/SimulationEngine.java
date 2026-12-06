@@ -47,6 +47,19 @@ public final class SimulationEngine {
         activeByWorker.put(worker.id, 0);
     }
 
+    /** Adds a device linked by address + access key, and returns it. */
+    public synchronized SimulatedWorker addLinkedWorker(String label, String address, int capacity,
+                                                        String keyFingerprint) {
+        int index = workers.size();
+        String tag = index < 26 ? String.valueOf((char) ('a' + index)) : String.valueOf(index + 1);
+        String id = "worker-" + tag;
+        double baseMspt = 1.0 + Math.random() * 0.6;
+        SimulatedWorker worker = new SimulatedWorker(id, label, address, capacity, baseMspt, 0.18, 4096);
+        worker.keyFingerprint = keyFingerprint;
+        add(worker);
+        return worker;
+    }
+
     /** Adds a new worker to the running cluster and returns it. */
     public synchronized SimulatedWorker addWorker() {
         int index = workers.size();

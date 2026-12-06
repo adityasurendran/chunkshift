@@ -13,13 +13,18 @@ import javafx.animation.PauseTransition;
 import javafx.animation.Timeline;
 import javafx.application.Application;
 import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.event.ActionEvent;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.PasswordField;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
@@ -46,6 +51,7 @@ import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 
 /**
@@ -201,17 +207,12 @@ public final class DemoApp extends Application {
         export.setTooltip(new Tooltip("Save the decision log as JSON Lines"));
         export.setOnAction(e -> exportDecisions());
 
-        Button addDevice = new Button("+ Add device");
-        addDevice.getStyleClass().add("btn");
-        addDevice.setTooltip(new Tooltip("Add another worker to the cluster; adaptive placement will use it"));
-        addDevice.setOnAction(e -> {
-            SimulatedWorker worker = engine.addWorker();
-            addWorkerCard(worker);
-            setStatus("Added " + worker.id + " — adaptive placement now considers it");
-            refreshUi();
-        });
+        Button linkDevice = new Button("+ Link device…");
+        linkDevice.getStyleClass().add("btn");
+        linkDevice.setTooltip(new Tooltip("Add another computer by its IP/host and access key"));
+        linkDevice.setOnAction(e -> showLinkDeviceDialog());
 
-        controls.getChildren().addAll(modeLabel, modeGroup, spawn, spawnFive, reset, export, addDevice);
+        controls.getChildren().addAll(modeLabel, modeGroup, spawn, spawnFive, reset, export, linkDevice);
 
         top.getChildren().addAll(titleRow, hint, controls);
         return top;
@@ -283,7 +284,11 @@ public final class DemoApp extends Application {
         header.setAlignment(Pos.CENTER_LEFT);
         Label name = new Label(worker.label);
         name.getStyleClass().add("worker-name");
-        Label machine = new Label(worker.machine);
+        String machineText = worker.machine;
+        if (!worker.keyFingerprint.isEmpty()) {
+            machineText += "  ·  key " + worker.keyFingerprint;
+        }
+        Label machine = new Label(machineText);
         machine.getStyleClass().add("worker-machine");
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -513,6 +518,128 @@ public final class DemoApp extends Application {
             setStatus("Exported " + decisions.size() + " decisions to " + file.getName());
         } catch (Exception ex) {
             setStatus("Export failed: " + ex.getMessage());
+        }
+    }
+
+    private void showLinkDeviceDialog() {
+        Dialog<LinkRequest> dialog = new Dialog<>();
+        dialog.initOwner(stage);
+        dialog.setTitle("Link a device");
+        dialog.setHeaderText("Add another computer as a ChunkShift worker");
+        var css = DemoApp.class.getResource("demo.css");
+        if (css != null) {
+            dialog.getDialogPane().getStylesheets().add(css.toExternalForm());
+        }
+
+        ButtonType linkType = new ButtonType("Link device", ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancelType = new ButtonType("Cancel", ButtonBar.ButtonData.CANCEL_CLOSE);
+        dialog.getDialogPane().getButtonTypes().addAll(linkType, cancelType);
+
+        TextField nameField = new TextField("My server");
+        TextField addressField = new TextField("127.0.0.1");
+        TextField portField = new TextField("8081");
+        PasswordField keyField = new PasswordField();
+        keyField.setText(WorkerProbe.randomHex(16));
+        TextField capacityField = new TextField("3");
+        Label result = new Label();
+        result.setWrapText(true);
+        result.getStyleClass().add("probe-result");
+
+        Button generate = new Button("Generate");
+        generate.getStyleClass().add("btn");
+        Button test = new Button("Test connection");
+        test.getStyleClass().add("btn");
+
+        GridPane grid = new GridPane();
+        grid.setHgap(10);
+        grid.setVgap(10);
+        grid.setPadding(new Insets(8));
+        grid.addRow(0, new Label("Name"), nameField);
+        grid.addRow(1, new Label("Host / IP"), addressField);
+        grid.addRow(2, new Label("Status port"), portField);
+        HBox keyRow = new HBox(6, keyField, generate);
+        HBox.setHgrow(keyField, Priority.ALWAYS);
+        grid.add(new Label("Access key"), 0, 3);
+        grid.add(keyRow, 1, 3);
+        grid.addRow(4, new Label("Capacity"), capacityField);
+        grid.add(test, 1, 5);
+        grid.add(result, 0, 6, 2, 1);
+        Label hint = new Label("In the real project the proxy polls this address with this key every second for live telemetry. "
+                + "This demo can't host real Paper, so a linked device's load is simulated — use Test connection to check a real worker.");
+        hint.setWrapText(true);
+        hint.getStyleClass().add("probe-result");
+        hint.setMaxWidth(380);
+        grid.add(hint, 0, 7, 2, 1);
+        dialog.getDialogPane().setContent(grid);
+
+        generate.setOnAction(e -> keyField.setText(WorkerProbe.randomHex(16)));
+        test.setOnAction(e -> {
+            result.setTextFill(Color.web("#7d8ba1"));
+            result.setText("Testing…");
+            String host = addressField.getText().trim();
+            int port = parsePort(portField.getText());
+            String key = keyField.getText();
+            CompletableFuture
+                    .supplyAsync(() -> WorkerProbe.probe(host, port, key, java.time.Duration.ofSeconds(3)))
+                    .thenAccept(r -> javafx.application.Platform.runLater(() -> {
+                        result.setText(r.message());
+                        result.setTextFill(Color.web(r.ok() ? "#3ddc84" : "#ff5d5d"));
+                    }));
+        });
+
+        Button linkBtn = (Button) dialog.getDialogPane().lookupButton(linkType);
+        linkBtn.addEventFilter(ActionEvent.ACTION, e -> {
+            String problem = null;
+            String name = nameField.getText().trim();
+            String host = addressField.getText().trim();
+            String key = keyField.getText();
+            int port = parsePort(portField.getText());
+            int cap = parsePort(capacityField.getText());
+            if (name.isEmpty()) {
+                problem = "Give the device a name.";
+            } else if (host.isEmpty()) {
+                problem = "Enter the device's host or IP.";
+            } else if (port < 1 || port > 65535) {
+                problem = "Status port must be 1–65535.";
+            } else if (key.length() < 8) {
+                problem = "Access key is too short (use at least 8 chars; real tokens are 32).";
+            } else if (cap < 1 || cap > 50) {
+                problem = "Capacity must be 1–50.";
+            }
+            if (problem != null) {
+                result.setTextFill(Color.web("#ff5d5d"));
+                result.setText(problem);
+                e.consume();
+            }
+        });
+
+        dialog.setResultConverter(bt -> {
+            if (bt != linkType) {
+                return null;
+            }
+            return new LinkRequest(nameField.getText().trim(), addressField.getText().trim(),
+                    parsePort(portField.getText()), keyField.getText(), parsePort(capacityField.getText()));
+        });
+
+        dialog.showAndWait().ifPresent(req -> {
+            String fp = WorkerProbe.fingerprint(req.key());
+            SimulatedWorker worker = engine.addLinkedWorker(req.name(),
+                    req.address() + ":" + req.port(), req.capacity(), fp);
+            addWorkerCard(worker);
+            setStatus("Linked " + req.name() + " at " + req.address() + ":" + req.port()
+                    + " (key " + fp + ") — telemetry simulated in this demo");
+            refreshUi();
+        });
+    }
+
+    private record LinkRequest(String name, String address, int port, String key, int capacity) {
+    }
+
+    private static int parsePort(String s) {
+        try {
+            return Integer.parseInt(s.trim());
+        } catch (Exception e) {
+            return -1;
         }
     }
 

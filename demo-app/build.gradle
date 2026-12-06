@@ -21,3 +21,9 @@ dependencies {
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
 }
+
+test {
+    // The probe test spins up a local com.sun.net.httpserver to exercise the
+    // real /status request used by the "link device" flow.
+    jvmArgs '--add-modules', 'jdk.httpserver'
+}

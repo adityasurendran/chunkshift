@@ -24,6 +24,9 @@ public final class SimulatedWorker {
     public final int capacity;
     public final int maxRamMb;
 
+    /** Non-empty for devices linked via address + key (demo identity shown on the card). */
+    public String keyFingerprint = "";
+
     private final double baseMspt;
     private final double noise;
     private final RollingTickWindow window = new RollingTickWindow(100);
