@@ -876,45 +876,74 @@ public final class DemoApp extends Application {
             return;
         }
         try {
-            sessionServer = new SessionServer(0, () -> sessionGson.toJson(buildClusterView()));
+            sessionServer = openServer();
             hostButton.setText("Stop hosting");
             String address = SessionServer.localIPv4() + ":" + sessionServer.port();
             setStatus("Hosting on " + address + " — share that with your friend");
-            showHostDialog(address);
+            showHostDialog(address, sessionServer.port());
         } catch (IOException ex) {
             setStatus("Could not start hosting: " + ex.getMessage());
         }
     }
 
-    private void showHostDialog(String address) {
+    private SessionServer openServer() throws IOException {
+        IOException last = null;
+        // Prefer a stable port so the shared address doesn't change between runs.
+        for (int port : new int[] {17777, 17778, 17779, 17780, 0}) {
+            try {
+                return new SessionServer(port, () -> sessionGson.toJson(buildClusterView()));
+            } catch (IOException e) {
+                last = e;
+            }
+        }
+        throw last == null ? new IOException("no local port available") : last;
+    }
+
+    private void showHostDialog(String primaryAddress, int port) {
         Dialog<Void> dialog = new Dialog<>();
         dialog.initOwner(stage);
         dialog.setTitle("Hosting a session");
-        dialog.setHeaderText("Share this address with your friend");
+        dialog.setHeaderText("Share an address with your friend");
         var css = DemoApp.class.getResource("demo.css");
         if (css != null) {
             dialog.getDialogPane().getStylesheets().add(css.toExternalForm());
         }
         dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
 
-        TextField addr = new TextField(address);
-        addr.setEditable(false);
-        addr.setPrefWidth(220);
+        VBox rows = new VBox(6);
+        java.util.List<String> addresses = SessionServer.localAddresses();
+        if (addresses.isEmpty()) {
+            addresses = java.util.List.of(primaryAddress.substring(0, primaryAddress.lastIndexOf(':')));
+        }
+        for (String ip : addresses) {
+            rows.getChildren().add(addressRow(ip + ":" + port));
+        }
+        rows.getChildren().add(addressRow("127.0.0.1:" + port));
+
+        Label hint = new Label("Your friend must be on the same Wi-Fi (or both on Tailscale). If it still says "
+                + "“can't be reached”, the network is likely blocking device-to-device traffic (common on school/guest "
+                + "Wi-Fi) — install Tailscale on both laptops and share the 100.x address instead.");
+        hint.setWrapText(true);
+        hint.getStyleClass().add("probe-result");
+        hint.setMaxWidth(330);
+        VBox content = new VBox(8, rows, hint);
+        content.setPadding(new Insets(8));
+        dialog.getDialogPane().setContent(content);
+        dialog.show();
+    }
+
+    private HBox addressRow(String address) {
+        TextField field = new TextField(address);
+        field.setEditable(false);
+        field.setPrefWidth(220);
         Button copy = new Button("Copy");
         copy.getStyleClass().add("btn");
         copy.setOnAction(e -> {
             ClipboardContent content = new ClipboardContent();
-            content.putString(addr.getText());
+            content.putString(address);
             Clipboard.getSystemClipboard().setContent(content);
         });
-        Label hint = new Label("Keep “Host session” on. In the other app choose “Join session…” and paste this address.");
-        hint.setWrapText(true);
-        hint.getStyleClass().add("probe-result");
-        hint.setMaxWidth(300);
-        VBox content = new VBox(8, new HBox(8, addr, copy), hint);
-        content.setPadding(new Insets(8));
-        dialog.getDialogPane().setContent(content);
-        dialog.show();
+        return new HBox(8, field, copy);
     }
 
     private void showJoinDialog() {
@@ -929,7 +958,7 @@ public final class DemoApp extends Application {
         ButtonType joinType = new ButtonType("Connect", ButtonBar.ButtonData.OK_DONE);
         dialog.getDialogPane().getButtonTypes().addAll(joinType, ButtonType.CANCEL);
 
-        TextField addressField = new TextField("127.0.0.1:7777");
+        TextField addressField = new TextField("127.0.0.1:17777");
         addressField.setPrefWidth(220);
         Label hint = new Label("Ask the host to press “Host session” and give you the IP:port it shows.");
         hint.setWrapText(true);
@@ -948,7 +977,7 @@ public final class DemoApp extends Application {
 
     private void openJoinedWindow(String address) {
         String host = address;
-        int port = 7777;
+        int port = 17777;
         int idx = address.lastIndexOf(':');
         if (idx > 0) {
             host = address.substring(0, idx).trim();
@@ -988,7 +1017,13 @@ public final class DemoApp extends Application {
 
     private String formatRemote(SessionClient client) {
         if (client.latest().isEmpty()) {
-            return "Connecting…\n\n" + (client.error() == null ? "" : client.error());
+            String err = client.error() == null ? "connecting…" : client.error();
+            return "Can't reach the host yet.\n\n" + err
+                    + "\n\nCheck:\n"
+                    + "  • the host pressed “Host session” and is still hosting\n"
+                    + "  • the address + port match exactly what the host shows\n"
+                    + "  • you are on the same Wi-Fi as the host (or both on Tailscale)\n"
+                    + "  • if it still fails, the network is likely blocking device-to-device traffic";
         }
         try {
             ClusterView view = sessionGson.fromJson(client.latest(), ClusterView.class);

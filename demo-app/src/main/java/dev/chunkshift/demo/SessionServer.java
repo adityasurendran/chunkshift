@@ -60,6 +60,29 @@ public final class SessionServer implements AutoCloseable {
         }
     }
 
+    /** All usable non-loopback IPv4 addresses (includes Tailscale 100.x, excludes 169.254). */
+    public static java.util.List<String> localAddresses() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        try {
+            for (NetworkInterface nif : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!nif.isUp() || nif.isLoopback()) {
+                    continue;
+                }
+                for (InetAddress addr : Collections.list(nif.getInetAddresses())) {
+                    if (addr instanceof Inet4Address && !addr.isLoopbackAddress() && !addr.isLinkLocalAddress()) {
+                        out.add(addr.getHostAddress());
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // fall through
+        }
+        if (out.isEmpty()) {
+            out.add("127.0.0.1");
+        }
+        return out;
+    }
+
     private void acceptLoop(Supplier<String> snapshotJson) {
         while (running) {
             try {
