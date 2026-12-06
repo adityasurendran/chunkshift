@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aether — session room</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#f5f2ea;--paper-2:#efe9dd;--ink:#211e19;--muted:#6b6458;--line:#e2dbcd;
+    --accent:#b0553a;--accent-soft:#efe0d6;--good:#2f7d5c;
+    --serif:"Fraunces","Iowan Old Style","Palatino Linotype",Georgia,serif;
+    --sans:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+    --mono:"JetBrains Mono","SFMono-Regular",Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased}
+  ::selection{background:var(--accent-soft)}
+  .wrap{max-width:1040px;margin:0 auto;padding:0 24px}
+  h1,h2{font-family:var(--serif);font-weight:500;letter-spacing:-.015em;line-height:1.1;margin:0}
+  header.nav{position:sticky;top:0;z-index:20;background:rgba(245,242,234,.86);backdrop-filter:saturate(120%) blur(8px);border-bottom:1px solid var(--line)}
+  .nav-inner{display:flex;align-items:center;justify-content:space-between;gap:14px;height:62px}
+  .brand{display:flex;align-items:baseline;gap:9px;text-decoration:none;color:inherit}
+  .brand .mark{font-family:var(--serif);font-size:23px;font-weight:600}
+  .brand .tag{font-family:var(--mono);font-size:10px;letter-spacing:.12em;color:var(--muted);text-transform:uppercase}
+  .pill{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:12px;color:var(--muted);background:#fff}
+  .dot{width:7px;height:7px;border-radius:50%;background:#c9c1b1;display:inline-block}
+  .dot.ok{background:var(--good);box-shadow:0 0 0 3px #2f7d5c22}
+  main{padding:34px 0 60px}
+  .hero{display:flex;gap:26px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+  .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin:0 0 12px}
+  h1{font-size:clamp(2rem,4.6vw,3rem)}
+  .lede{color:#3a352b;max-width:560px;margin:14px 0 0;font-size:16.5px}
+  .code{display:flex;align-items:center;gap:10px;margin-top:20px;flex-wrap:wrap}
+  .code .value{font-family:var(--mono);font-size:22px;letter-spacing:.16em;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 14px}
+  .copy{background:#fff;border:1px solid var(--line);border-radius:9px;padding:7px 11px;font:500 12.5px var(--sans);color:var(--ink);cursor:pointer}
+  .copy:hover{border-color:var(--ink)}
+  .copy.done{border-color:var(--good);color:var(--good)}
+  .join{background:linear-gradient(180deg,#fbf9f4,#f7f3ea);border:1px solid var(--line);border-radius:16px;padding:22px;margin-top:24px}
+  .join h2{font-size:1.25rem}
+  .hint{color:var(--muted);font-size:13.5px;margin:4px 0 16px}
+  .grid2{display:grid;grid-template-columns:1.2fr 1fr;gap:14px}
+  .field{display:flex;flex-direction:column;gap:6px}
+  .field label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-family:var(--mono)}
+  input[type=text],select{width:100%;background:#fff;border:1px solid var(--line);border-radius:10px;padding:11px 13px;font:15px var(--sans);color:var(--ink)}
+  .chips{display:flex;gap:7px;flex-wrap:wrap}
+  .chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 12px;font-size:13px;color:var(--muted);cursor:pointer}
+  .chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#f7f4ec}
+  .btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--ink);background:var(--ink);color:#f7f4ec;border-radius:10px;padding:11px 18px;font:600 14.5px var(--sans);cursor:pointer}
+  .btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .join-actions{display:flex;align-items:center;gap:12px;margin-top:16px;flex-wrap:wrap}
+  .err{color:var(--accent);font-size:13px}
+  .you{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  .who{display:flex;align-items:center;gap:12px}
+  .avatar{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--accent-soft);font-size:20px;flex:none}
+  .name{font-weight:600}
+  .sub{font-size:12.5px;color:var(--muted)}
+  .section{margin-top:34px}
+  .sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+  .sec-head h2{font-size:1.35rem}
+  .counts{font-family:var(--mono);font-size:12px;color:var(--muted)}
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .card{background:#fbf9f4;border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
+  .card .top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .card .name{font-weight:600;font-size:14.5px}
+  .badge{font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;border-radius:999px;padding:3px 8px;border:1px solid var(--line);color:var(--muted);background:#fff}
+  .badge.public{color:var(--good);border-color:#bfd8cc;background:#eef6f1}
+  .badge.lan{color:#a8702a;border-color:#e4d3b6;background:#fbf4e7}
+  .address{font-family:var(--mono);font-size:14px;background:#fff;border:1px dashed var(--line);border-radius:8px;padding:9px 10px;word-break:break-all;min-height:38px;display:flex;align-items:center}
+  .address.empty{color:var(--muted);font-family:var(--sans);font-size:13px;font-style:italic}
+  .meta{font-size:12px;color:var(--muted)}
+  .note{font-size:12px;color:#a8702a}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .roster{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:12px}
+  .device{display:flex;gap:12px;align-items:flex-start;background:#fbf9f4;border:1px solid var(--line);border-radius:14px;padding:14px}
+  .device.self{border-color:var(--accent);background:#fdf7f2}
+  .device.offline{opacity:.55}
+  .device .avatar{width:38px;height:38px;border-radius:11px;background:#fff;border:1px solid var(--line);font-size:18px}
+  .device .body{min-width:0;flex:1}
+  .row1{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .device .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}
+  .device .meta{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:3px}
+  .tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
+  .tags .badge{font-size:9.5px;padding:2px 6px}
+  .tag-you{color:var(--accent);border-color:#e3c4b8;background:#f7e7df}
+  .empty{border:1px dashed var(--line);border-radius:14px;padding:26px;text-align:center;color:var(--muted);font-size:14px}
+  .players{display:flex;flex-direction:column;gap:8px}
+  .player{display:flex;align-items:center;gap:10px;background:#fbf9f4;border:1px solid var(--line);border-radius:11px;padding:10px 13px;font-size:14px}
+  .player .where{margin-left:auto;font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+  footer{border-top:1px solid var(--line);padding:24px 0 40px;color:var(--muted);font-size:12.5px}
+  .foot{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  .foot a{color:var(--muted);text-decoration:none}
+  @media(max-width:820px){.cards,.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="nav"><div class="wrap nav-inner">
+  <a class="brand" href="#top"><span class="mark">Aether</span><span class="tag">session room</span></a>
+  <span class="pill" id="livePill"><span class="dot"></span><span>connecting…</span></span>
+</div></header>
+
+<main id="top"><div class="wrap">
+  <section class="hero">
+    <div>
+      <p class="eyebrow" id="roomCode">session · —</p>
+      <h1 id="roomName">Session room</h1>
+      <p class="lede">Open this room on any device to see who is here, and copy the address for the game you are playing. No account needed.</p>
+      <div class="code">
+        <span class="value" id="codeValue">------</span>
+        <button class="copy" id="copyCode">Copy code</button>
+        <button class="copy" id="copyLink">Copy invite link</button>
+      </div>
+    </div>
+    <span class="pill" style="background:#fff;padding:9px 13px"><span class="dot ok"></span><span id="hostLine">this network</span></span>
+  </section>
+
+  <section class="join">
+    <div id="joinForm">
+      <h2>Join this session</h2>
+      <div class="hint">Your device appears in the roster as soon as you join.</div>
+      <div class="grid2">
+        <div class="field"><label for="nameInput">Your device name</label>
+          <input id="nameInput" type="text" maxlength="40" autocomplete="off" placeholder="e.g. Cian's laptop">
+        </div>
+        <div class="field"><label>Device type</label>
+          <div class="chips" id="kindChips">
+            <button class="chip" data-kind="laptop" type="button">Laptop</button>
+            <button class="chip" data-kind="desktop" type="button">Desktop</button>
+            <button class="chip" data-kind="phone" type="button">Phone</button>
+            <button class="chip" data-kind="tablet" type="button">Tablet</button>
+            <button class="chip" data-kind="console" type="button">Console</button>
+          </div>
+        </div>
+      </div>
+      <div class="field" style="margin-top:14px"><label>What are you here for?</label>
+        <div class="chips" id="gameChips">
+          <button class="chip" data-game="minecraft" type="button">Minecraft</button>
+          <button class="chip" data-game="terraria" type="button">Terraria</button>
+          <button class="chip" data-game="other" type="button">Another game</button>
+          <button class="chip" data-game="watching" type="button">Just watching</button>
+        </div>
+      </div>
+      <div class="join-actions">
+        <button class="btn" id="joinBtn">Join the session</button>
+        <span class="err" id="joinErr"></span>
+      </div>
+    </div>
+    <div id="joined" style="display:none">
+      <div class="you">
+        <div class="who"><div class="avatar" id="youAvatar">💻</div>
+          <div><div class="name" id="youName">You</div><div class="sub" id="youSub">Connected</div></div>
+        </div>
+        <button class="btn ghost" id="leaveBtn">Leave room</button>
+      </div>
+      <div class="grid2" style="margin-top:16px">
+        <div class="field"><label for="joinedName">Display name</label><input id="joinedName" type="text" maxlength="40"></div>
+        <div class="field"><label>Playing</label>
+          <select id="joinedGame">
+            <option value="minecraft">Minecraft</option><option value="terraria">Terraria</option>
+            <option value="other">Another game</option><option value="watching">Just watching</option>
+          </select>
+        </div>
+      </div>
+      <div class="hint" style="margin:12px 0 0">Changes save as you type.</div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="sec-head"><h2>Connect</h2><span class="counts">copy the address into your game</span></div>
+    <div class="cards" id="addressCards"></div>
+  </section>
+
+  <section class="section">
+    <div class="sec-head"><h2>In this session</h2><span class="counts" id="rosterCounts">—</span></div>
+    <div class="roster" id="roster"></div>
+  </section>
+
+  <section class="section" id="playersSection" style="display:none">
+    <div class="sec-head"><h2>In game now</h2><span class="counts">placed by Aether</span></div>
+    <div class="players" id="players"></div>
+  </section>
+</div></main>
+
+<footer><div class="wrap foot">
+  <span>Aether · one address, a cluster behind it</span>
+  <span><a href="/api/room">Room API</a></span>
+</div></footer>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const STORE = 'aether.room.v2';
+const ICON = {laptop:'💻',desktop:'🖥️',phone:'📱',tablet:'📱',console:'🎮',other:'🧩'};
+const GAME = {minecraft:'Minecraft',terraria:'Terraria',other:'Another game',watching:'Watching'};
+const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
+const state = {token:saved.token||'',name:saved.name||'',kind:saved.kind||'',game:saved.game||'minecraft',deviceId:saved.deviceId||'',room:null,joined:false,busy:false};
+let hb = null;
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const since = (ms) => { const s=Math.round((ms||0)/1000); if(s<60) return s+'s'; const m=Math.floor(s/60); if(m<60) return m+'m'; return Math.floor(m/60)+'h'; };
+const ago = (ms) => { const s=Math.round((ms||0)/1000); return s<10?'just now':s<60?s+'s ago':Math.round(s/60)+'m ago'; };
+const save = () => localStorage.setItem(STORE, JSON.stringify({token:state.token,name:state.name,kind:state.kind,game:state.game,deviceId:state.deviceId}));
+
+if (!state.name) {
+  const a=['Blue','Quiet','Swift','Amber','Lucky','Copper','Bright','Wandering'];
+  const n=['Fox','Otter','Comet','Pine','Heron','Pixel','Harbor','Sparrow'];
+  state.name = a[Math.floor(Math.random()*a.length)] + ' ' + n[Math.floor(Math.random()*n.length)];
+}
+$('#nameInput').value = state.name;
+
+function chips(id, key, value) {
+  document.querySelectorAll('#'+id+' .chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset[key] === value)));
+}
+chips('kindChips','kind',state.kind); chips('gameChips','game',state.game);
+document.querySelectorAll('#kindChips .chip').forEach(b => b.onclick = () => { state.kind=b.dataset.kind; chips('kindChips','kind',state.kind); save(); });
+document.querySelectorAll('#gameChips .chip').forEach(b => b.onclick = () => { state.game=b.dataset.game; chips('gameChips','game',state.game); save(); });
+
+async function api(path, body) {
+  const res = await fetch(path, {method: body===undefined?'GET':'POST', headers:{'Content-Type':'application/json'}, body: body===undefined?undefined:JSON.stringify(body), cache:'no-store'});
+  const text = await res.text(); let data = {};
+  try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
+  if (!res.ok) { const e = new Error(data.error || 'HTTP '+res.status); e.status=res.status; throw e; }
+  return data;
+}
+function guessKind(){ const u=navigator.userAgent; if(/iPad|Tablet/i.test(u))return'tablet'; if(/Mobi|Android|iPhone/i.test(u))return'phone'; return'laptop'; }
+
+async function join() {
+  if (state.busy) return; state.busy = true; $('#joinBtn').disabled = true; $('#joinErr').textContent = '';
+  try {
+    const r = await api('/api/room/join', {name:($('#nameInput').value||state.name).trim(), kind:state.kind||guessKind(), game:state.game});
+    state.token=r.token; state.deviceId=r.device.id; state.name=r.device.name; state.kind=r.device.kind; state.joined=true;
+    save(); showJoined(); startHb(); await refresh();
+  } catch(e) { $('#joinErr').textContent = e.message; }
+  finally { state.busy=false; $('#joinBtn').disabled=false; }
+}
+$('#joinBtn').onclick = join;
+
+function showJoined(){
+  $('#joinForm').style.display='none'; $('#joined').style.display='';
+  $('#youName').textContent=state.name; $('#youAvatar').textContent=ICON[state.kind]||'💻';
+  $('#joinedName').value=state.name; $('#joinedGame').value=state.game;
+  $('#youSub').textContent='Connected · ' + (GAME[state.game]||state.game);
+}
+function showForm(){ $('#joinForm').style.display=''; $('#joined').style.display='none'; $('#nameInput').value=state.name; chips('gameChips','game',state.game); }
+
+function startHb(){ stopHb(); hb=setInterval(async()=>{ try{ await api('/api/room/heartbeat',{token:state.token,name:state.name,game:state.game}); }catch(e){ if(e.status===404){ state.token=''; state.joined=false; save(); showForm(); } } },8000); }
+function stopHb(){ if(hb) clearInterval(hb); hb=null; }
+
+$('#leaveBtn').onclick = async () => {
+  try { await api('/api/room/leave',{token:state.token}); } catch {}
+  state.token=''; state.deviceId=''; state.joined=false; save(); stopHb(); showForm(); refresh();
+};
+$('#joinedName').oninput = () => { state.name = $('#joinedName').value; save(); $('#youName').textContent = state.name || 'You'; };
+$('#joinedName').onchange = async () => { try { await api('/api/room/heartbeat',{token:state.token,name:state.name,game:state.game}); } catch {} };
+$('#joinedGame').onchange = async (e) => { state.game=e.target.value; save(); showJoined(); try { await api('/api/room/heartbeat',{token:state.token,name:state.name,game:state.game}); } catch {} };
+
+function copy(text, btn){
+  const done=()=>{ if(!btn)return; const old=btn.textContent; btn.textContent='Copied'; btn.classList.add('done'); setTimeout(()=>{btn.textContent=old;btn.classList.remove('done');},1400); };
+  if(navigator.clipboard&&window.isSecureContext) navigator.clipboard.writeText(text).then(done).catch(()=>fallback(text,done));
+  else fallback(text,done);
+}
+function fallback(text,done){ const t=document.createElement('textarea'); t.value=text; t.style.position='fixed'; t.style.opacity='0'; document.body.appendChild(t); t.select(); try{document.execCommand('copy');done();}catch{} document.body.removeChild(t); }
+$('#copyCode').onclick = (e) => state.room && copy(state.room.code, e.currentTarget);
+$('#copyLink').onclick = (e) => copy(location.origin + '/room', e.currentTarget);
+
+function render(s) {
+  state.room = s.room;
+  const room = s.room||{}, counts = s.counts||{};
+  document.title = (room.name||'Aether') + ' — session room';
+  $('#roomName').textContent = room.name||'Session room';
+  $('#roomCode').textContent = 'Session ' + (room.code||'—');
+  $('#codeValue').textContent = room.code||'------';
+  $('#livePill').innerHTML = `<span class="dot ${room.proxy==='live'?'ok':''}"></span><span>${counts.online||0} online · ${counts.devices||0} devices</span>`;
+  $('#rosterCounts').textContent = `${counts.devices||0} device${counts.devices===1?'':'s'} · ${counts.online||0} online${counts.players?' · '+counts.players+' in game':''}`;
+  $('#hostLine').textContent = (room.lan && room.lan.address ? 'LAN ' + room.lan.address : 'this network');
+
+  $('#addressCards').innerHTML = (room.addresses||[]).map(a=>{
+    const has = !!a.address;
+    const badge = a.source==='public' ? '<span class="badge public">public</span>' : a.source==='lan' ? '<span class="badge lan">same Wi-Fi</span>' : '<span class="badge">not set</span>';
+    const note = a.source==='lan' ? '<div class="note">Guest Wi-Fi usually blocks device-to-device traffic.</div>' : (a.note?`<div class="note">${esc(a.note)}</div>`:'');
+    return `<div class="card"><div class="top"><span class="name">${esc(a.label)}</span>${badge}</div>
+      <div class="address ${has?'':'empty'}">${has?esc(a.address):'No address set for this game yet'}</div>
+      <div class="row"><button class="copy" data-copy="${esc(a.address)}" ${has?'':'disabled'}>Copy address</button><span class="meta">${esc(a.transport||'')}</span></div>${note}</div>`;
+  }).join('');
+  document.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copy(b.dataset.copy, b));
+
+  const devices = s.devices||[];
+  $('#roster').innerHTML = devices.length ? devices.map(d=>{
+    const self = d.id===state.deviceId;
+    return `<div class="device ${self?'self':''} ${d.online?'':'offline'}"><div class="avatar">${ICON[d.kind]||'🧩'}</div>
+      <div class="body"><div class="row1"><span class="name" title="${esc(d.name)}">${esc(d.name)}</span>${self?'<span class="badge tag-you">you</span>':''}<span class="dot ${d.online?'ok':''}"></span></div>
+      <div class="meta">${esc(GAME[d.game]||'Watching')} · ${d.via==='internet'?'over internet':'same network'}</div>
+      <div class="tags"><span class="badge">${esc(d.kind||'device')}</span><span class="badge">${d.ip?esc(d.ip):'no ip'}</span><span class="badge">${d.online?'here '+since(d.ageMs):'away '+ago(d.idleMs)}</span></div></div></div>`;
+  }).join('') : '<div class="empty">No devices yet. Be the first — join above.</div>';
+
+  const players = s.players||[];
+  $('#playersSection').style.display = players.length ? '' : 'none';
+  $('#players').innerHTML = players.map(p=>`<div class="player"><span class="dot ok"></span><strong>${esc(p.name)}</strong><span class="sub">${esc(p.state==='PENDING'?'being placed':'in game')}</span><span class="where">${esc(p.workerId||'')}${p.connectedAgeMs!=null?' · '+since(p.connectedAgeMs):''}</span></div>`).join('');
+}
+
+async function refresh(){ try { render(await api('/api/room')); } catch { $('#livePill').innerHTML='<span class="dot"></span><span>room offline</span>'; } }
+
+(async function start(){
+  await refresh();
+  if (state.token) {
+    try {
+      const r = await api('/api/room/heartbeat',{token:state.token,name:state.name,game:state.game});
+      state.joined=true; if(r.device){ state.name=r.device.name; state.kind=r.device.kind; state.game=r.device.game; }
+      showJoined(); startHb(); save();
+    } catch { state.token=''; state.deviceId=''; state.joined=false; save(); showForm(); }
+  } else showForm();
+  setInterval(refresh, 2500);
+})();
+</script>
+</body>
+</html>
