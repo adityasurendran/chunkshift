@@ -20,11 +20,13 @@ import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
@@ -32,8 +34,6 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
-import javafx.scene.text.Font;
-import javafx.scene.text.FontWeight;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.util.Duration;
@@ -44,6 +44,7 @@ import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * JavaFX desktop app that drives the real ChunkShift placement engine against a
@@ -53,16 +54,10 @@ import java.util.Map;
  */
 public final class DemoApp extends Application {
 
-    private static final String BG = "#0b0f14";
-    private static final String PANEL = "#121821";
-    private static final String PANEL2 = "#161d28";
-    private static final String BORDER = "#223042";
-    private static final String TEXT = "#d7e0ea";
-    private static final String MUTED = "#7d8ba1";
-    private static final String ACCENT = "#4cc2ff";
     private static final String GREEN = "#3ddc84";
     private static final String AMBER = "#ffc24b";
     private static final String RED = "#ff5d5d";
+    private static final String TEXT = "#d7e0ea";
 
     private final SimulationEngine engine = new SimulationEngine();
     private final Map<String, WorkerCard> cards = new HashMap<>();
@@ -72,6 +67,7 @@ public final class DemoApp extends Application {
     private TextArea decisionDetail;
     private Label healthLabel;
     private Label healthStats;
+    private Label statusLabel;
     private int playerSeq = 0;
     private Stage stage;
 
@@ -86,21 +82,24 @@ public final class DemoApp extends Application {
         Label sessions;
         Canvas spark;
         Button toggle;
-        Button load600;
-        Button load1200;
     }
 
     @Override
     public void start(Stage stage) {
         this.stage = stage;
+
         BorderPane root = new BorderPane();
-        root.setStyle("-fx-background-color: " + BG + ";");
         root.setTop(buildTop());
         root.setCenter(buildCenter());
         root.setBottom(buildBottom());
 
-        Scene scene = new Scene(root, 1240, 820);
-        scene.setFill(Color.web(BG));
+        Scene scene = new Scene(root, 1260, 840);
+        scene.setFill(Color.web("#0b0f14"));
+        var css = DemoApp.class.getResource("demo.css");
+        if (css != null) {
+            scene.getStylesheets().add(css.toExternalForm());
+        }
+
         stage.setTitle("ChunkShift — load-aware placement demo");
         stage.setScene(scene);
         stage.show();
@@ -111,67 +110,79 @@ public final class DemoApp extends Application {
     }
 
     private VBox buildTop() {
-        VBox top = new VBox(6);
-        top.setPadding(new Insets(14, 16, 6, 16));
+        VBox top = new VBox(8);
+        top.setPadding(new Insets(14, 16, 8, 16));
 
         HBox titleRow = new HBox(10);
         titleRow.setAlignment(Pos.CENTER_LEFT);
         Label title = new Label("ChunkShift");
-        title.setFont(Font.font(null, FontWeight.BOLD, 22));
-        title.setTextFill(Color.web(ACCENT));
-        Label subtitle = new Label("· load-aware placement demo (real scheduler, simulated telemetry)");
-        subtitle.setTextFill(Color.web(MUTED));
-        titleRow.getChildren().addAll(title, subtitle);
+        title.getStyleClass().add("title");
+        Label subtitle = new Label("load-aware placement demo");
+        subtitle.getStyleClass().add("subtitle");
+        Label badge = new Label("SIMULATION");
+        badge.getStyleClass().add("badge");
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        Label oneAddr = new Label("●  one address  127.0.0.1:25565");
+        oneAddr.getStyleClass().add("oneaddr");
+        titleRow.getChildren().addAll(title, subtitle, badge, spacer, oneAddr);
+
+        Label hint = new Label(
+                "Tip: load a worker, then press “+ Spawn new session” — adaptive skips the loaded worker, pinned forces it. "
+                        + "Take a worker down to see new sessions avoid it.");
+        hint.getStyleClass().add("hint");
+        hint.setWrapText(true);
 
         HBox controls = new HBox(12);
         controls.setAlignment(Pos.CENTER_LEFT);
-        controls.setPadding(new Insets(6, 0, 0, 0));
-
-        Label modeLabel = new Label("Placement mode:");
-        modeLabel.setTextFill(Color.web(MUTED));
+        Label modeLabel = new Label("Mode:");
+        modeLabel.getStyleClass().add("muted");
 
         ToggleGroup group = new ToggleGroup();
+        HBox modeGroup = new HBox(6);
         for (PlacementMode mode : PlacementMode.values()) {
             ToggleButton button = new ToggleButton(mode.id());
+            button.getStyleClass().add("mode-toggle");
             button.setToggleGroup(group);
             button.setUserData(mode);
-            button.setTextFill(Color.web(TEXT));
-            button.setStyle(toggleStyle(false));
+            button.setTooltip(new Tooltip(switch (mode) {
+                case ADAPTIVE -> "Pick the worker with the most measured headroom (default)";
+                case PINNED_A -> "Always target Worker A (baseline); still checks capacity/staleness";
+                case PINNED_B -> "Always target Worker B (baseline); still checks capacity/staleness";
+            }));
             modeButtons.put(mode.id(), button);
-            controls.getChildren().add(button);
+            modeGroup.getChildren().add(button);
         }
         modeButtons.get(PlacementMode.ADAPTIVE.id()).setSelected(true);
         group.selectedToggleProperty().addListener((obs, old, selected) -> {
             if (selected != null) {
-                PlacementMode mode = (PlacementMode) selected.getUserData();
-                engine.setMode(mode);
-                for (ToggleButton button : modeButtons.values()) {
-                    button.setStyle(toggleStyle(button.isSelected()));
-                }
+                engine.setMode((PlacementMode) selected.getUserData());
+                setStatus("Mode set to " + ((PlacementMode) selected.getUserData()).id());
             }
         });
-        for (ToggleButton button : modeButtons.values()) {
-            button.setStyle(toggleStyle(button.isSelected()));
-        }
 
         Button spawn = new Button("+ Spawn new session");
-        spawn.setStyle(accentButtonStyle());
+        spawn.getStyleClass().addAll("btn", "btn-primary");
+        spawn.setTooltip(new Tooltip("Place a new session using the current mode"));
         spawn.setOnAction(e -> spawnSession());
 
         Button reset = new Button("Reset arenas");
-        reset.setStyle(neutralButtonStyle());
+        reset.getStyleClass().add("btn");
+        reset.setTooltip(new Tooltip("Clear injected load on both workers"));
         reset.setOnAction(e -> {
             engine.resetArenas();
+            setStatus("Arenas reset on all workers");
             refreshUi();
         });
 
         Button export = new Button("Export decisions (JSONL)");
-        export.setStyle(neutralButtonStyle());
-        export.setOnAction(e -> exportDecisions(this.stage));
+        export.getStyleClass().add("btn");
+        export.setTooltip(new Tooltip("Save the decision log as JSON Lines"));
+        export.setOnAction(e -> exportDecisions());
 
-        controls.getChildren().addAll(modeLabel, spawn, reset, export);
+        controls.getChildren().addAll(modeLabel, modeGroup, spawn, reset, export);
 
-        top.getChildren().addAll(titleRow, controls);
+        top.getChildren().addAll(titleRow, hint, controls);
         return top;
     }
 
@@ -196,6 +207,7 @@ public final class DemoApp extends Application {
         VBox right = new VBox(14);
         right.setPrefWidth(640);
         HBox.setHgrow(right, Priority.ALWAYS);
+        VBox.setVgrow(right, Priority.ALWAYS);
         right.getChildren().addAll(buildLogPanel(), buildDecisionPanel());
 
         center.getChildren().addAll(left, right);
@@ -204,37 +216,38 @@ public final class DemoApp extends Application {
 
     private VBox buildBottom() {
         healthLabel = new Label("healthy · low lag");
-        healthLabel.setFont(Font.font(null, FontWeight.BOLD, 14));
-        healthLabel.setTextFill(Color.web(GREEN));
+        healthLabel.getStyleClass().add("health-ok");
         healthStats = new Label("");
-        healthStats.setTextFill(Color.web(MUTED));
+        healthStats.getStyleClass().add("muted");
+        statusLabel = new Label("Ready.");
+        statusLabel.getStyleClass().add("status");
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
 
         HBox bar = new HBox(12);
         bar.setAlignment(Pos.CENTER_LEFT);
-        bar.setPadding(new Insets(8, 16, 12, 16));
-        bar.getChildren().addAll(healthLabel, healthStats);
+        bar.setPadding(new Insets(10, 16, 12, 16));
+        bar.getChildren().addAll(healthLabel, healthStats, spacer, statusLabel);
+
         return new VBox(bar);
     }
 
     private Region buildWorkerCard(SimulatedWorker worker, WorkerCard card) {
         VBox box = new VBox(8);
         box.setPadding(new Insets(12));
-        box.setStyle(panelStyle());
-        box.setUserData(worker.id);
+        box.getStyleClass().add("panel");
 
         HBox header = new HBox(8);
         header.setAlignment(Pos.CENTER_LEFT);
         Label name = new Label(worker.label);
-        name.setFont(Font.font(null, FontWeight.BOLD, 15));
-        name.setTextFill(Color.web(TEXT));
+        name.getStyleClass().add("worker-name");
         Label machine = new Label(worker.machine);
-        machine.setTextFill(Color.web(MUTED));
-        machine.setFont(Font.font("Consolas", 11));
-        card.state = new Label("ok");
-        card.state.setFont(Font.font(null, FontWeight.BOLD, 11));
-        card.state.setTextFill(Color.web(GREEN));
+        machine.getStyleClass().add("worker-machine");
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
+        card.state = new Label("ok");
+        card.state.getStyleClass().addAll("state-pill", "state-ok");
         header.getChildren().addAll(name, machine, spacer, card.state);
 
         GridPane metrics = new GridPane();
@@ -248,46 +261,52 @@ public final class DemoApp extends Application {
         card.remaining = metric(metrics, 5, "load left");
 
         card.spark = new Canvas(500, 48);
+        Label legend = new Label("sparkline · dashed line = 45 ms MSPT cap");
+        legend.getStyleClass().add("card-legend");
 
         HBox actions = new HBox(8);
-        card.load600 = new Button("Load 600 · 60s");
-        card.load600.setStyle(neutralButtonStyle());
-        card.load1200 = new Button("Load 1200 · 60s");
-        card.load1200.setStyle(neutralButtonStyle());
+        Button load600 = new Button("Load 600 · 60s");
+        load600.getStyleClass().add("btn");
+        load600.setTooltip(new Tooltip("Inject 600 mobs; the load expires on its own"));
+        Button load1200 = new Button("Load 1200 · 60s");
+        load1200.getStyleClass().add("btn");
+        load1200.setTooltip(new Tooltip("Inject 1200 mobs; the load expires on its own"));
         card.toggle = new Button("Take down");
-        card.toggle.setStyle(dangerButtonStyle());
-        actions.getChildren().addAll(card.load600, card.load1200, card.toggle);
+        card.toggle.getStyleClass().addAll("btn", "btn-danger");
+        card.toggle.setTooltip(new Tooltip("Simulate this worker going offline; its sessions disconnect"));
+        actions.getChildren().addAll(load600, load1200, card.toggle);
 
         card.sessions = new Label("sessions: none");
-        card.sessions.setTextFill(Color.web(MUTED));
-        card.sessions.setFont(Font.font("Consolas", 11));
+        card.sessions.getStyleClass().add("sessions");
 
         String id = worker.id;
-        card.load600.setOnAction(e -> {
+        load600.setOnAction(e -> {
             engine.startLoad(id, 600, 60);
+            setStatus("Injected 600 mobs on " + id + " for 60s");
             refreshUi();
         });
-        card.load1200.setOnAction(e -> {
+        load1200.setOnAction(e -> {
             engine.startLoad(id, 1200, 60);
+            setStatus("Injected 1200 mobs on " + id + " for 60s");
             refreshUi();
         });
         card.toggle.setOnAction(e -> {
             engine.toggleWorker(id);
-            card.toggle.setText(engine.worker(id).isDown() ? "Bring up" : "Take down");
+            boolean down = engine.worker(id).isDown();
+            card.toggle.setText(down ? "Bring up" : "Take down");
+            setStatus(id + (down ? " taken down — new sessions will avoid it" : " is back up"));
             refreshUi();
         });
 
-        box.getChildren().addAll(header, metrics, card.spark, actions, card.sessions);
+        box.getChildren().addAll(header, metrics, card.spark, legend, actions, card.sessions);
         return box;
     }
 
     private Label metric(GridPane grid, int column, String key) {
         Label k = new Label(key);
-        k.setTextFill(Color.web(MUTED));
-        k.setFont(Font.font(null, FontWeight.NORMAL, 10));
+        k.getStyleClass().add("metric-key");
         Label v = new Label("—");
-        v.setTextFill(Color.web(TEXT));
-        v.setFont(Font.font("Consolas", FontWeight.BOLD, 17));
+        v.getStyleClass().add("metric-value");
         VBox cell = new VBox(2, k, v);
         grid.add(cell, column, 0);
         GridPane.setHgrow(cell, Priority.ALWAYS);
@@ -295,78 +314,115 @@ public final class DemoApp extends Application {
     }
 
     private VBox buildLogPanel() {
-        VBox panel = new VBox(6);
-        panel.setStyle(panelStyle());
-        panel.setPadding(new Insets(10));
+        VBox panel = new VBox(8);
+        panel.getStyleClass().add("panel");
+        panel.setPadding(new Insets(12));
+        VBox.setVgrow(panel, Priority.ALWAYS);
 
+        HBox headingRow = new HBox(8);
+        headingRow.setAlignment(Pos.CENTER_LEFT);
         Label heading = new Label("Decision log");
-        heading.setFont(Font.font(null, FontWeight.BOLD, 12));
-        heading.setTextFill(Color.web(MUTED));
+        heading.getStyleClass().add("panel-title");
+        Label sub = new Label("one row per session placement — why each session went where it did");
+        sub.getStyleClass().add("hint");
+        headingRow.getChildren().addAll(heading, sub);
 
         logTable = new TableView<>();
-        logTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
-        logTable.setPrefHeight(340);
+        logTable.getStyleClass().add("decision-log");
+        logTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        logTable.setPrefHeight(360);
+        logTable.setPlaceholder(new Label("No sessions yet — press “+ Spawn new session” to place one."));
 
         logTable.getColumns().addAll(
-                column("time", 110, d -> d.timestamp.substring(11, 19)),
-                column("session", 70, d -> d.sessionId),
-                column("mode", 76, d -> d.mode),
+                column("time", 100, d -> d.timestamp.substring(11, 19)),
+                column("session", 66, d -> d.sessionId),
+                column("mode", 72, d -> d.mode),
                 column("A mspt", 62, d -> fmt(medianFor(d, "worker-a"))),
                 column("B mspt", 62, d -> fmt(medianFor(d, "worker-b"))),
-                column("chosen", 76, d -> d.selectedWorker == null ? "RETRY" : d.selectedWorker),
-                column("outcome", 72, d -> d.outcome),
-                column("reason", 320, d -> d.reason));
+                coloredColumn("chosen", 74, d -> d.selectedWorker == null ? "RETRY" : d.selectedWorker,
+                        item -> "RETRY".equals(item) ? "cell-retry" : "cell-chosen"),
+                coloredColumn("outcome", 70, d -> d.outcome,
+                        item -> switch (item) {
+                            case "ACTIVE" -> "cell-active";
+                            case "RETRY" -> "cell-failed";
+                            default -> "cell-pending";
+                        }),
+                column("reason", 300, d -> d.reason));
 
         VBox.setVgrow(logTable, Priority.ALWAYS);
-        panel.getChildren().addAll(heading, logTable);
+        panel.getChildren().addAll(headingRow, logTable);
         return panel;
     }
 
     private VBox buildDecisionPanel() {
-        VBox panel = new VBox(6);
-        panel.setStyle(panelStyle());
-        panel.setPadding(new Insets(10));
+        VBox panel = new VBox(8);
+        panel.getStyleClass().add("panel");
+        panel.setPadding(new Insets(12));
 
-        Label heading = new Label("Last placement decision");
-        heading.setFont(Font.font(null, FontWeight.BOLD, 12));
-        heading.setTextFill(Color.web(MUTED));
+        Label heading = new Label("Last placement decision — full breakdown");
+        heading.getStyleClass().add("panel-title");
 
         decisionDetail = new TextArea();
+        decisionDetail.getStyleClass().add("code-area");
         decisionDetail.setEditable(false);
         decisionDetail.setWrapText(true);
         decisionDetail.setPrefHeight(170);
-        decisionDetail.setStyle("-fx-control-inner-background: " + PANEL2 + "; -fx-text-fill: " + ACCENT + "; "
-                + "-fx-font-family: Consolas; -fx-font-size: 12px; -fx-highlight-fill: #223042;");
+        decisionDetail.setText("No session placed yet — press “+ Spawn new session”.");
 
-        VBox.setVgrow(decisionDetail, Priority.ALWAYS);
         panel.getChildren().addAll(heading, decisionDetail);
         return panel;
     }
 
     private TableColumn<PlacementDecision, String> column(String title, double width,
-                                                          java.util.function.Function<PlacementDecision, String> fn) {
+                                                          Function<PlacementDecision, String> fn) {
         TableColumn<PlacementDecision, String> column = new TableColumn<>(title);
         column.setPrefWidth(width);
         column.setCellValueFactory(cd -> new ReadOnlyStringWrapper(fn.apply(cd.getValue())));
         return column;
     }
 
+    private TableColumn<PlacementDecision, String> coloredColumn(String title, double width,
+                                                                 Function<PlacementDecision, String> fn,
+                                                                 Function<String, String> classFn) {
+        TableColumn<PlacementDecision, String> column = column(title, width, fn);
+        column.setCellFactory(c -> new TableCell<>() {
+            @Override
+            protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                getStyleClass().removeAll("cell-chosen", "cell-retry", "cell-active", "cell-pending", "cell-failed");
+                setText(empty ? null : item);
+                if (!empty && item != null) {
+                    String cls = classFn.apply(item);
+                    if (cls != null) {
+                        getStyleClass().add(cls);
+                    }
+                }
+            }
+        });
+        return column;
+    }
+
     private void spawnSession() {
         playerSeq += 1;
         PlacementResult result = engine.place("Player" + playerSeq);
+        String target = result.placement().selectedWorkerId;
         if (result.reserved()) {
+            setStatus("Spawned " + result.sessionId() + " → " + target + " (reserving slot…)");
             long delayMs = 600 + (long) (Math.random() * 600);
             PauseTransition pause = new PauseTransition(Duration.millis(delayMs));
             pause.setOnFinished(e -> {
                 engine.confirm(result.sessionId());
+                setStatus("Spawned " + result.sessionId() + " → " + target + " (ACTIVE)");
                 refreshUi();
             });
             pause.play();
+        } else {
+            setStatus("Spawned " + result.sessionId() + " → RETRY (no eligible worker)");
         }
         refreshUi();
     }
 
-    private void exportDecisions(Stage stage) {
+    private void exportDecisions() {
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Export decision log");
         chooser.setInitialFileName("decisions.jsonl");
@@ -383,9 +439,15 @@ public final class DemoApp extends Application {
                 sb.append(gson.toJson(decisions.get(i))).append('\n');
             }
             Files.writeString(file.toPath(), sb.toString(), StandardCharsets.UTF_8);
-            healthStats.setText("exported " + decisions.size() + " decisions to " + file.getAbsolutePath());
+            setStatus("Exported " + decisions.size() + " decisions to " + file.getName());
         } catch (Exception ex) {
-            healthStats.setText("export failed: " + ex.getMessage());
+            setStatus("Export failed: " + ex.getMessage());
+        }
+    }
+
+    private void setStatus(String message) {
+        if (statusLabel != null) {
+            statusLabel.setText(message);
         }
     }
 
@@ -407,38 +469,32 @@ public final class DemoApp extends Application {
             card.slots.setText(active + pending + "/" + worker.capacity);
             card.load.setText(worker.loadActive() ? String.valueOf(worker.loadMobs()) : "0");
             card.load.setStyle("-fx-text-fill: " + (worker.loadActive() ? AMBER : TEXT) + ";");
-            card.remaining.setText(worker.loadActive()
-                    ? (worker.loadRemainingMs() / 1000) + "s"
-                    : "—");
+            card.remaining.setText(worker.loadActive() ? (worker.loadRemainingMs() / 1000) + "s" : "—");
 
+            card.state.getStyleClass().removeAll("state-ok", "state-load", "state-down", "state-warm");
             if (down) {
                 card.state.setText("down");
-                card.state.setTextFill(Color.web(RED));
+                card.state.getStyleClass().add("state-down");
             } else if (worker.loadActive()) {
                 card.state.setText("load");
-                card.state.setTextFill(Color.web(AMBER));
+                card.state.getStyleClass().add("state-load");
             } else if (warm) {
                 card.state.setText("warm-up");
-                card.state.setTextFill(Color.web(MUTED));
+                card.state.getStyleClass().add("state-warm");
             } else {
                 card.state.setText("ok");
-                card.state.setTextFill(Color.web(GREEN));
+                card.state.getStyleClass().add("state-ok");
             }
 
             card.sessions.setText("sessions: " + active + " active, " + pending + " pending");
-
             drawSpark(card.spark, worker.historySnapshot(), worker.loadActive(), down);
         }
 
         List<PlacementDecision> decisions = engine.decisions();
         logTable.getItems().setAll(decisions);
-
         if (!decisions.isEmpty()) {
             decisionDetail.setText(describe(decisions.get(0)));
-        } else {
-            decisionDetail.setText("No session placed yet — press “+ Spawn new session”.");
         }
-
         updateHealth();
     }
 
@@ -458,15 +514,16 @@ public final class DemoApp extends Application {
                 anyLoad = true;
             }
         }
+        healthLabel.getStyleClass().removeAll("health-ok", "health-degraded", "health-down");
         if (up == 0) {
             healthLabel.setText("down · all workers unavailable");
-            healthLabel.setTextFill(Color.web(RED));
+            healthLabel.getStyleClass().add("health-down");
         } else if (anyLoad || worstP95 > 25 || lowestTps < 18) {
             healthLabel.setText("degraded · under load");
-            healthLabel.setTextFill(Color.web(AMBER));
+            healthLabel.getStyleClass().add("health-degraded");
         } else {
             healthLabel.setText("healthy · low lag");
-            healthLabel.setTextFill(Color.web(GREEN));
+            healthLabel.getStyleClass().add("health-ok");
         }
         healthStats.setText(up + "/" + total + " healthy · worst p95 " + fmt(worstP95)
                 + " ms · lowest tps " + String.format("%.1f", lowestTps)
@@ -501,7 +558,6 @@ public final class DemoApp extends Application {
         double w = canvas.getWidth();
         double h = canvas.getHeight();
         g.clearRect(0, 0, w, h);
-
         if (data.length < 2) {
             return;
         }
@@ -511,7 +567,7 @@ public final class DemoApp extends Application {
         }
         max = Math.max(45.0, max) * 1.15;
 
-        g.setStroke(loaded ? Color.web(AMBER) : (down ? Color.web("#5a6577") : Color.web(ACCENT)));
+        g.setStroke(loaded ? Color.web(AMBER) : (down ? Color.web("#5a6577") : Color.web("#4cc2ff")));
         g.setLineWidth(1.5);
         g.beginPath();
         for (int i = 0; i < data.length; i++) {
@@ -550,32 +606,5 @@ public final class DemoApp extends Application {
             return "—";
         }
         return value >= 10 ? String.format("%.1f", value) : String.format("%.2f", value);
-    }
-
-    private static String panelStyle() {
-        return "-fx-background-color: " + PANEL + "; -fx-border-color: " + BORDER
-                + "; -fx-border-radius: 12; -fx-background-radius: 12;";
-    }
-
-    private static String neutralButtonStyle() {
-        return "-fx-background-color: " + PANEL2 + "; -fx-text-fill: " + TEXT
-                + "; -fx-border-color: " + BORDER + "; -fx-border-radius: 8; -fx-background-radius: 8;";
-    }
-
-    private static String dangerButtonStyle() {
-        return "-fx-background-color: " + PANEL2 + "; -fx-text-fill: #ffb3b3"
-                + "; -fx-border-color: #6b2b2b; -fx-border-radius: 8; -fx-background-radius: 8;";
-    }
-
-    private static String accentButtonStyle() {
-        return "-fx-background-color: #1d4a6b; -fx-text-fill: #dff1ff; -fx-border-color: #2b6ea3"
-                + "; -fx-border-radius: 8; -fx-background-radius: 8; -fx-font-weight: bold;";
-    }
-
-    private static String toggleStyle(boolean selected) {
-        return "-fx-background-color: " + (selected ? "#16324a" : PANEL2)
-                + "; -fx-text-fill: " + (selected ? "#55ffff" : TEXT)
-                + "; -fx-border-color: " + (selected ? ACCENT : BORDER)
-                + "; -fx-border-radius: 8; -fx-background-radius: 8;";
     }
 }

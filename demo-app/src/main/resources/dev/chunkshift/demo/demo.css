@@ -1,0 +1,137 @@
+/* ChunkShift desktop demo — dark theme.
+ * Loaded by DemoApp; replaces the scattered inline styles. */
+
+.root {
+    -fx-background-color: #0b0f14;
+    -fx-font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+/* ---------- text ---------- */
+.title { -fx-text-fill: #4cc2ff; -fx-font-size: 22px; -fx-font-weight: bold; }
+.subtitle { -fx-text-fill: #7d8ba1; -fx-font-size: 13px; }
+.badge {
+    -fx-text-fill: #ffc24b; -fx-font-size: 10px; -fx-font-weight: bold;
+    -fx-border-color: #223042; -fx-border-radius: 6; -fx-padding: 2 8 2 8;
+}
+.hint { -fx-text-fill: #6b7a90; -fx-font-size: 11.5px; }
+.muted { -fx-text-fill: #7d8ba1; }
+.oneaddr { -fx-text-fill: #55ffff; -fx-font-family: "Consolas"; -fx-font-size: 12px; }
+.dot { -fx-fill: #3ddc84; }
+
+/* ---------- panels ---------- */
+.panel {
+    -fx-background-color: #121821;
+    -fx-border-color: #223042;
+    -fx-border-radius: 12;
+    -fx-background-radius: 12;
+}
+.panel-title {
+    -fx-text-fill: #7d8ba1; -fx-font-size: 11px; -fx-font-weight: bold;
+}
+
+/* ---------- worker card ---------- */
+.worker-name { -fx-text-fill: #d7e0ea; -fx-font-size: 15px; -fx-font-weight: bold; }
+.worker-machine { -fx-text-fill: #7d8ba1; -fx-font-size: 11px; -fx-font-family: "Consolas"; }
+.state-pill {
+    -fx-font-size: 10px; -fx-font-weight: bold;
+    -fx-padding: 1 7 1 7; -fx-background-radius: 8;
+}
+.state-ok   { -fx-text-fill: #3ddc84; -fx-background-color: rgba(61,220,132,0.13); }
+.state-load { -fx-text-fill: #ffc24b; -fx-background-color: rgba(255,194,75,0.13); }
+.state-down { -fx-text-fill: #ff5d5d; -fx-background-color: rgba(255,93,93,0.13); }
+.state-warm { -fx-text-fill: #7d8ba1; -fx-background-color: rgba(125,139,161,0.13); }
+
+.metric-key { -fx-text-fill: #7d8ba1; -fx-font-size: 10px; }
+.metric-value {
+    -fx-text-fill: #d7e0ea; -fx-font-size: 17px; -fx-font-weight: bold;
+    -fx-font-family: "Consolas";
+}
+.card-legend { -fx-text-fill: #55647a; -fx-font-size: 10px; }
+.sessions { -fx-text-fill: #7d8ba1; -fx-font-family: "Consolas"; -fx-font-size: 11px; }
+
+/* ---------- buttons ---------- */
+.btn {
+    -fx-background-color: #161d28; -fx-text-fill: #d7e0ea;
+    -fx-border-color: #223042; -fx-border-radius: 8; -fx-background-radius: 8;
+    -fx-padding: 7 14 7 14; -fx-font-size: 13px; -fx-cursor: hand;
+}
+.btn:hover { -fx-border-color: #4cc2ff; }
+.btn:pressed { -fx-background-color: #1c2634; }
+.btn-primary {
+    -fx-background-color: #1d4a6b; -fx-text-fill: #dff1ff;
+    -fx-border-color: #2b6ea3; -fx-font-weight: bold;
+}
+.btn-primary:hover { -fx-background-color: #22587e; -fx-border-color: #4cc2ff; }
+.btn-danger { -fx-text-fill: #ffb3b3; -fx-border-color: #6b2b2b; }
+.btn-danger:hover { -fx-border-color: #ff5d5d; }
+
+.mode-toggle {
+    -fx-background-color: #161d28; -fx-text-fill: #d7e0ea;
+    -fx-border-color: #223042; -fx-border-radius: 8; -fx-background-radius: 8;
+    -fx-padding: 6 12 6 12; -fx-font-size: 12px; -fx-cursor: hand;
+}
+.mode-toggle:hover { -fx-border-color: #4cc2ff; }
+.mode-toggle:selected {
+    -fx-background-color: #16324a; -fx-text-fill: #55ffff;
+    -fx-border-color: #4cc2ff; -fx-font-weight: bold;
+}
+
+/* ---------- decision log table ---------- */
+.table-view {
+    -fx-background-color: #121821;
+    -fx-border-color: #223042;
+    -fx-border-radius: 10; -fx-background-radius: 10;
+    -fx-padding: 0;
+}
+.table-view .column-header-background {
+    -fx-background-color: #0e141c;
+    -fx-background-radius: 10 10 0 0;
+}
+.table-view .column-header {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent transparent #223042 transparent;
+}
+.table-view .column-header .label {
+    -fx-text-fill: #7d8ba1; -fx-font-size: 10px; -fx-font-weight: bold;
+}
+.table-view .filler { -fx-background-color: #0e141c; }
+.table-view .table-row-cell {
+    -fx-background-color: #121821;
+    -fx-border-color: transparent transparent #182231 transparent;
+    -fx-table-cell-border-color: transparent;
+}
+.table-view .table-row-cell:odd { -fx-background-color: #10161e; }
+.table-view .table-row-cell:filled:hover { -fx-background-color: #16202c; }
+.table-view .table-row-cell:filled:selected { -fx-background-color: #16324a; }
+.table-view .table-cell {
+    -fx-text-fill: #d7e0ea; -fx-font-family: "Consolas"; -fx-font-size: 12px;
+    -fx-border-color: transparent; -fx-padding: 5 7 5 7;
+    -fx-alignment: center-left;
+}
+.table-view .table-cell.cell-chosen  { -fx-text-fill: #3ddc84; -fx-font-weight: bold; }
+.table-view .table-cell.cell-retry   { -fx-text-fill: #ffc24b; -fx-font-weight: bold; }
+.table-view .table-cell.cell-active  { -fx-text-fill: #3ddc84; }
+.table-view .table-cell.cell-pending { -fx-text-fill: #ffc24b; }
+.table-view .table-cell.cell-failed  { -fx-text-fill: #ff5d5d; }
+.table-view .placeholder .label { -fx-text-fill: #7d8ba1; -fx-font-size: 12px; }
+.table-view .scroll-bar:vertical { -fx-background-color: transparent; }
+.table-view .scroll-bar .thumb { -fx-background-color: #2a3a4d; -fx-background-radius: 6; }
+.table-view .scroll-bar .increment-button,
+.table-view .scroll-bar .decrement-button { -fx-background-color: transparent; -fx-padding: 0; }
+
+/* ---------- last-decision text area ---------- */
+.code-area {
+    -fx-control-inner-background: #0f1620;
+    -fx-background-color: #0f1620;
+    -fx-text-fill: #9fdcff;
+    -fx-font-family: "Consolas"; -fx-font-size: 12px;
+    -fx-border-color: #223042; -fx-border-radius: 8; -fx-background-radius: 8;
+}
+.code-area .content { -fx-background-color: #0f1620; }
+.code-area .scroll-pane { -fx-background-color: transparent; }
+
+/* ---------- health bar ---------- */
+.health-ok       { -fx-text-fill: #3ddc84; -fx-font-weight: bold; -fx-font-size: 14px; }
+.health-degraded { -fx-text-fill: #ffc24b; -fx-font-weight: bold; -fx-font-size: 14px; }
+.health-down     { -fx-text-fill: #ff5d5d; -fx-font-weight: bold; -fx-font-size: 14px; }
+.status { -fx-text-fill: #4cc2ff; -fx-font-size: 11.5px; }
