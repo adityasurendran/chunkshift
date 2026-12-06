@@ -59,3 +59,9 @@ desktop.ini
 # Python caches (failover scripts)
 __pycache__/
 *.pyc
+
+# Nebula mesh output (private keys / per-host certs / bundles)
+mesh/out/
+nebula-demo/
+*.crt
+*.zip
