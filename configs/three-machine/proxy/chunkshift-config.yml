@@ -1,0 +1,41 @@
+# ChunkShift proxy plugin config - three laptops.
+# Replace the __WORKER_*_HOST__ placeholders with the laptops' addresses.
+
+mode: adaptive
+
+pollIntervalMs: 1000
+staleAfterMs: 4000
+minWindowTicks: 20
+httpTimeoutMs: 750
+maxMspt: 45.0
+utilizationWeight: 0.65
+msptWeight: 0.35
+pinnedAWorkerId: worker-a
+pinnedBWorkerId: worker-b
+reservationTtlMs: 15000
+transferConfirmTimeoutMs: 12000
+retryAlternativeOnFailedConnect: true
+
+workers:
+  worker-a:
+    server: worker-a
+    adminUrl: http://__WORKER_A_HOST__:8081
+    token: ${CHUNKSHIFT_WORKER_TOKEN}
+  worker-b:
+    server: worker-b
+    adminUrl: http://__WORKER_B_HOST__:8082
+    token: ${CHUNKSHIFT_WORKER_TOKEN}
+  worker-c:
+    server: worker-c
+    adminUrl: http://__WORKER_C_HOST__:8083
+    token: ${CHUNKSHIFT_WORKER_TOKEN}
+
+admin:
+  bind: 0.0.0.0
+  port: 8080
+  token: ${CHUNKSHIFT_ADMIN_TOKEN}
+  dashboard: true
+  publicStatus: true
+
+decisionLog: decisions.jsonl
+exportDir: exports

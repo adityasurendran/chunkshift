@@ -55,7 +55,7 @@ footer{color:#5d6b7e;font-size:12px;text-align:center;padding:24px}
 <header>
   <div>
     <h1>Chunk<span>Shift</span> <span class="muted" style="font-weight:400;font-size:13px">load-aware dungeon placement</span></h1>
-    <div class="sub">One address · two Minecraft workers · measured tick capacity</div>
+    <div class="sub" id="clusterSub">One address · workers discovered live · measured tick capacity</div>
   </div>
   <div class="row">
     <span id="conn" class="pill"><span class="dot"></span><span>connecting</span></span>
@@ -64,6 +64,23 @@ footer{color:#5d6b7e;font-size:12px;text-align:center;padding:24px}
 </header>
 
 <main>
+  <div class="card" id="clusterCard" style="margin-bottom:16px">
+    <div class="row" style="justify-content:space-between">
+      <div>
+        <h2>Cluster health</h2>
+        <div class="muted" id="clusterMuted">—</div>
+      </div>
+      <span id="clusterVerdict" class="pill"><span class="dot"></span><span>—</span></span>
+    </div>
+    <div class="metrics" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+      <div class="metric"><div class="k">healthy workers</div><div class="v" id="cHealthy">—</div></div>
+      <div class="metric"><div class="k">players online</div><div class="v" id="cPlayers">—</div></div>
+      <div class="metric"><div class="k">worst median mspt</div><div class="v" id="cMspt">—</div></div>
+      <div class="metric"><div class="k">worst p95 mspt</div><div class="v" id="cP95">—</div></div>
+      <div class="metric"><div class="k">lowest tps</div><div class="v" id="cTps">—</div></div>
+    </div>
+  </div>
+
   <div class="card">
     <div class="row" style="justify-content:space-between">
       <div>
@@ -123,7 +140,7 @@ footer{color:#5d6b7e;font-size:12px;text-align:center;padding:24px}
     <h2>Operator load / reset</h2>
     <div class="muted">Bounded, repeatable zombie load in the disposable per-worker arena. Reset is immediate.</div>
     <div class="controls">
-      <select id="loadWorker"><option>worker-a</option><option>worker-b</option></select>
+      <select id="loadWorker"></select>
       <input id="mobs" type="number" min="1" max="10000" value="600" title="mob count">
       <input id="seconds" type="number" min="1" max="3600" value="60" title="seconds">
       <button id="loadBtn" class="primary">Start load</button>
@@ -173,6 +190,29 @@ function render(s) {
     b.classList.toggle('primary', b.dataset.mode === s.mode);
   });
   $('#policy').textContent = `policy: stale > ${s.policy.staleAfterMs}ms · warm-up ${s.policy.minWindowTicks} ticks · MSPT cap ${s.policy.maxMspt} · score = ${s.policy.utilizationWeight}×utilisation + ${s.policy.msptWeight}×(median MSPT / cap) · tie-break: ${s.policy.tieBreak}`;
+
+  // Cluster summary: the "is there lag?" line for the audience.
+  const ws = s.workers || [];
+  const healthy = ws.filter(w => w.fresh);
+  const nums = (key) => ws.map(w => Number(w[key]) || 0);
+  const worstMedian = ws.length ? Math.max(...nums('msptMedian')) : 0;
+  const worstP95 = ws.length ? Math.max(...nums('msptP95')) : 0;
+  const minTps = ws.length ? Math.min(...nums('tps')) : 0;
+  const players = ws.reduce((a, w) => a + (Number(w.paperSessions) || 0), 0);
+  const maxMspt = Number(s.policy.maxMspt) || 45;
+  const allFresh = ws.length > 0 && healthy.length === ws.length;
+  const smooth = allFresh && worstP95 < maxMspt && minTps >= 19.5;
+  $('#cHealthy').textContent = `${healthy.length}/${ws.length}`;
+  $('#cPlayers').textContent = players;
+  $('#cMspt').textContent = fmt(worstMedian, 2) + ' ms';
+  $('#cP95').textContent = fmt(worstP95, 2) + ' ms';
+  $('#cTps').textContent = fmt(minTps, 1);
+  $('#clusterMuted').textContent = `${ws.length} workers · ${players} players · worst tick p95 ${fmt(worstP95, 1)} ms · frame budget ${maxMspt} ms · TPS 20 = perfect`;
+  $('#clusterVerdict').innerHTML = `<span class="dot ${smooth ? 'ok' : 'warn'}"></span><span>${smooth ? 'healthy · low lag' : 'degraded'}</span>`;
+  const loadSel = $('#loadWorker');
+  const prevWorker = loadSel.value;
+  loadSel.innerHTML = ws.map(w => `<option value="${esc(w.workerId)}">${esc(w.workerId)}</option>`).join('');
+  if (prevWorker && ws.some(w => w.workerId === prevWorker)) loadSel.value = prevWorker;
 
   const wrap = $('#workers');
   wrap.innerHTML = '';

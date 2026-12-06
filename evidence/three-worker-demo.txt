@@ -1,0 +1,52 @@
+Three-worker placement test (real Paper processes)
+==================================================
+
+Label: LOCAL, three real Paper 1.21.11 workers on one machine. This validates
+the software path for the 3-laptop demo; it is NOT three physical laptops.
+
+  worker-a  Paper 25566  status 8081  capacity 4
+  worker-b  Paper 25567  status 8082  capacity 3
+  worker-c  Paper 25568  status 8083  capacity 4   (cloned from b, fresh arena)
+
+Proxy: Velocity on 25565, control panel/API on 8080, mode adaptive.
+
+Run:
+  POST /api/load {"worker":"worker-c","mobs":400,"seconds":90}
+  -> scheduled; worker-c reported loadEntityCount=400 within 2 s.
+
+  A Mineflayer bot (1.21.11, offline) connected to 25565 as "DemoThree".
+
+Observed at placement:
+  worker-a: fresh, load 0,    msptMedian 0.09, players 0
+  worker-b: fresh, load 0,    msptMedian 1.79, players 1 (this bot)
+  worker-c: fresh, load 400,  msptMedian 8.30, msptP95 59.76
+
+Session:
+  {"player":"DemoThree","workerId":"worker-b","state":"ACTIVE","mode":"adaptive"}
+
+Decision:
+  selectedWorker = worker-b
+  eligibleCount  = 3
+  reason = "lowest pressure 0.0007 (0.09 ms median MSPT, 0/3 slots, 0 pending)
+            among 3 eligible; ties resolve by utilisation then worker id"
+  worker-c entry: loadActive=true, loadEntityCount=400, msptP95=59.76
+  outcome = CONNECTED, handoffMs = 1830
+
+Reset:
+  POST /api/reset {"worker":"all"} -> scheduled on worker-a, worker-b, worker-c
+  (all three), confirming the proxy manages three workers.
+
+Result:
+  - the scheduler considered all three workers (eligibleCount = 3),
+  - the bot did not land on the loaded worker (C); it went to B,
+  - the decision log records per-worker pressure including C's load,
+  - reset covers all three.
+
+How worker-c was created (the runbook path):
+  copy runtime/worker-b -> runtime/worker-c, then set workerId/serverName to
+  worker-c, http.port 8083, server-port 25568, fresh mirror DB. Started with
+  scripts/start-worker.ps1 -Worker c.
+
+What this does not prove:
+  - three physical laptops (all three processes were on one machine here),
+  - the 3-laptop network/firewall/secret setup.

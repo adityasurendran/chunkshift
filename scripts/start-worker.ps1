@@ -5,7 +5,7 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('a', 'b')][string]$Worker,
+    [Parameter(Mandatory)][ValidateSet('a', 'b', 'c')][string]$Worker,
     [string]$JavaHome = '',
     [int]$HeapMb = 0
 )
@@ -25,9 +25,15 @@ if ($Worker -eq 'a') {
     $httpPort = 8081
     if ($HeapMb -le 0) { $HeapMb = 2048 }
 }
-else {
+elseif ($Worker -eq 'b') {
     $paperPort = 25567
     $httpPort = 8082
+    if ($HeapMb -le 0) { $HeapMb = 1536 }
+}
+else {
+    # worker-c: third table laptop in the 3-machine demo.
+    $paperPort = 25568
+    $httpPort = 8083
     if ($HeapMb -le 0) { $HeapMb = 1536 }
 }
 

@@ -1,0 +1,48 @@
+# ChunkShift Velocity configuration - three laptops on a table.
+# Replace the three __WORKER_*_HOST__ placeholders with LAN/Tailscale addresses.
+
+config-version = "2.8"
+bind = "0.0.0.0:25565"
+motd = "<aqua>ChunkShift</aqua> <gray>Three-laptop demo</gray>"
+show-max-players = 100
+
+online-mode = false
+force-key-authentication = false
+prevent-client-proxy-connections = false
+player-info-forwarding-mode = "modern"
+forwarding-secret-file = "forwarding.secret"
+announce-forge = false
+kick-existing-players = false
+ping-passthrough = "DISABLED"
+enable-player-address-logging = true
+
+[servers]
+worker-a = "__WORKER_A_HOST__:25566"
+worker-b = "__WORKER_B_HOST__:25567"
+worker-c = "__WORKER_C_HOST__:25568"
+# ChunkShift handles placement, so Velocity must not pick a default.
+try = []
+
+[forced-hosts]
+
+[advanced]
+compression-threshold = 256
+compression-level = -1
+login-ratelimit = 0
+connection-timeout = 5000
+read-timeout = 30000
+haproxy-protocol = false
+tcp-fast-open = false
+bungee-plugin-message-channel = true
+show-ping-requests = false
+failover-on-unexpected-server-disconnect = true
+announce-proxy-commands = true
+log-command-executions = false
+log-player-connections = true
+accepts-transfers = false
+
+[query]
+enabled = false
+port = 25565
+map = "ChunkShift"
+show-plugins = false
