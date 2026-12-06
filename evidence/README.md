@@ -91,6 +91,8 @@ column shows the same samples for the other worker.
 - Terraria: `terraria-load.txt` (190 slimes, MSPT), `terraria-placement.txt`
   (two TShock workers, placement shift), `terraria-dimensions.txt` (router up).
 - Hytale: `hytale-referral.txt` (HMAC referral tests; runtime unverified).
+- Demos: `two-worker-demo.txt` (idle join, load-shift, worker-loss on two real
+  Paper workers) and `three-worker-demo.txt` (3 real Paper workers on one host).
 
 Additional development transcripts (not benchmark JSON) are in
 `development-transcripts.md`: transfer retry, two-session distribution, and

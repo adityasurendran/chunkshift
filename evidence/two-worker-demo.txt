@@ -1,0 +1,68 @@
+Two-worker demo test
+====================
+
+Label: LOCAL, two real Paper 1.21.11 workers (worker-a 25566/8081,
+worker-b 25567/8082) behind Velocity on 25565, control panel on 8080, mode
+adaptive. Real Mineflayer 1.21.11 joins (offline). This is the deployable
+two-laptop shape.
+
+## Phase 1 — idle join
+
+Bot "TwoA" connected with both workers idle.
+
+  CHAT [ChunkShift] Dungeon session on worker-b (adaptive).
+  SESSION worker-b, state ACTIVE
+  DECISION selectedWorker=worker-b, eligibleCount=2,
+           reason="lowest pressure 0.0006 (0.08 ms median MSPT, 0/3 slots,
+                   0 pending) among 2 eligible"
+  WORKERS a: load 0, mspt 0.09 | b: load 0, mspt 1.01 (1 player)
+
+## Phase 2 — load worker-a, then join
+
+  POST /api/load {"worker":"worker-a","mobs":400,"seconds":90}
+  worker-a reached loadEntityCount=400 in ~3 s.
+  While loaded: worker-a mspt 8.03, p95 75.67 | worker-b mspt 0.15, p95 0.74
+
+Bot "TwoB" connected.
+
+  CHAT [ChunkShift] Dungeon session on worker-b (adaptive).
+  SESSION worker-b, state ACTIVE
+  DECISION selectedWorker=worker-b, eligibleCount=2,
+           reason="lowest pressure 0.0007 (0.09 ms median MSPT, 0/3 slots,
+                   0 pending) among 2 eligible"
+  WORKERS a: load 400, mspt 6.01 | b: load 0, mspt 0.71 (1 player)
+
+=> adaptive avoided the loaded worker.
+
+## Phase 3 — worker loss
+
+  POST /api/reset {"worker":"all"}   (worker-a back to load 0, p95 8.88)
+  stopped worker-b process
+  after ~9 s: worker-b fresh=false, lastError="ConnectException: null"
+
+Bot "TwoC" connected.
+
+  CHAT [ChunkShift] Dungeon session on worker-a (adaptive).
+  SESSION worker-a, state ACTIVE
+  DECISION selectedWorker=worker-a, eligibleCount=1,
+           reason="lowest pressure 0.0007 (0.09 ms median MSPT, 0/4 slots,
+                   0 pending) among 1 eligible"
+  WORKERS a: fresh true, load 0, mspt 1.23, players 1
+           b: fresh false, load 0
+
+=> with one worker down, new sessions go to the survivor; the dead worker is
+   not selected.
+
+## Restore
+
+  restarted worker-b; both workers fresh, TPS 20.0, load 0; reset all.
+
+Result:
+  - idle placement among 2 workers works,
+  - adaptive avoids a loaded worker (400-mob load on A pushed the join to B),
+  - a stopped worker is marked stale and excluded (join went to A),
+  - reset covers both workers.
+
+Caveat: both workers are processes on one machine, not two physical laptops.
+The control panel "Cluster health" card shows 2/2 healthy, worst MSPT/p95, and
+lowest TPS for this state.
