@@ -143,6 +143,18 @@ class SimulationEngineTest {
         assertEquals(3, engine.workers().size());
     }
 
+    @Test
+    void removesAddedDeviceButKeepsBaseWorkers() {
+        SimulationEngine engine = new SimulationEngine();
+        warmUp(engine);
+        var workerC = engine.addLinkedWorker("C", "10.0.0.5:8083", 3, "fp");
+        assertEquals(3, engine.workers().size());
+        assertFalse(engine.removeWorker("worker-a"));
+        assertFalse(engine.removeWorker("worker-b"));
+        assertTrue(engine.removeWorker(workerC.id));
+        assertEquals(2, engine.workers().size());
+    }
+
     private static Eligibility eligibilityFor(PlacementDecision decision, String workerId) {
         for (Eligibility eligibility : decision.workers) {
             if (workerId.equals(eligibility.workerId)) {

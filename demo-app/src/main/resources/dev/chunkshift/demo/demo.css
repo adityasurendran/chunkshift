@@ -107,6 +107,16 @@
     -fx-border-color: #4cc2ff; -fx-font-weight: bold;
 }
 
+.btn-icon {
+    -fx-background-color: transparent;
+    -fx-text-fill: #8a97ab;
+    -fx-border-color: transparent;
+    -fx-font-size: 13px;
+    -fx-padding: 0 6 0 6;
+    -fx-cursor: hand;
+}
+.btn-icon:hover { -fx-text-fill: #ff5d5d; }
+
 /* ---------- decision log table ---------- */
 .table-view {
     -fx-background-color: #121821;

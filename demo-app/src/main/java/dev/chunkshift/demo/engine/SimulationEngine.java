@@ -50,9 +50,7 @@ public final class SimulationEngine {
     /** Adds a device linked by address + access key, and returns it. */
     public synchronized SimulatedWorker addLinkedWorker(String label, String address, int capacity,
                                                         String keyFingerprint) {
-        int index = workers.size();
-        String tag = index < 26 ? String.valueOf((char) ('a' + index)) : String.valueOf(index + 1);
-        String id = "worker-" + tag;
+        String id = nextWorkerId();
         double baseMspt = 1.0 + Math.random() * 0.6;
         SimulatedWorker worker = new SimulatedWorker(id, label, address, capacity, baseMspt, 0.18, 4096);
         worker.keyFingerprint = keyFingerprint;
@@ -62,15 +60,38 @@ public final class SimulationEngine {
 
     /** Adds a new worker to the running cluster and returns it. */
     public synchronized SimulatedWorker addWorker() {
-        int index = workers.size();
-        String tag = index < 26 ? String.valueOf((char) ('a' + index)) : String.valueOf(index + 1);
-        String id = "worker-" + tag;
-        String label = "Worker " + tag.toUpperCase() + " (added)";
+        String id = nextWorkerId();
+        String tag = id.substring("worker-".length()).toUpperCase();
         double baseMspt = 1.05 + Math.random() * 0.5;
-        SimulatedWorker worker = new SimulatedWorker(id, label, "added-device-" + (index + 1),
-                3, baseMspt, 0.20, 4096);
+        SimulatedWorker worker = new SimulatedWorker(id, "Worker " + tag + " (added)",
+                "added-device-" + id, 3, baseMspt, 0.20, 4096);
         add(worker);
         return worker;
+    }
+
+    /**
+     * Removes an added worker entirely. The two built-in workers (a/b) are kept
+     * so the pinned modes always have a valid target.
+     */
+    public synchronized boolean removeWorker(String id) {
+        if (id == null || "worker-a".equals(id) || "worker-b".equals(id)) {
+            return false;
+        }
+        if (workers.remove(id) == null) {
+            return false;
+        }
+        activeByWorker.remove(id);
+        return true;
+    }
+
+    private String nextWorkerId() {
+        for (int i = 0; ; i++) {
+            String tag = i < 26 ? String.valueOf((char) ('a' + i)) : String.valueOf(i + 1);
+            String id = "worker-" + tag;
+            if (!workers.containsKey(id)) {
+                return id;
+            }
+        }
     }
 
     public synchronized void advanceTick() {

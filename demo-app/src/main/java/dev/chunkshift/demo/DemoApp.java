@@ -93,6 +93,7 @@ public final class DemoApp extends Application {
         Label sessions;
         Canvas spark;
         Button toggle;
+        Region root;
     }
 
     @Override
@@ -252,8 +253,21 @@ public final class DemoApp extends Application {
 
     private void addWorkerCard(SimulatedWorker worker) {
         WorkerCard card = new WorkerCard();
-        cardsBox.getChildren().add(buildWorkerCard(worker, card));
+        Region node = buildWorkerCard(worker, card);
+        card.root = node;
+        cardsBox.getChildren().add(node);
         cards.put(worker.id, card);
+    }
+
+    private void removeDevice(String id) {
+        if (engine.removeWorker(id)) {
+            WorkerCard card = cards.remove(id);
+            if (card != null && card.root != null) {
+                cardsBox.getChildren().remove(card.root);
+            }
+            setStatus("Removed " + id + " — its sessions were disconnected");
+            refreshUi();
+        }
     }
 
     private VBox buildBottom() {
@@ -294,7 +308,15 @@ public final class DemoApp extends Application {
         HBox.setHgrow(spacer, Priority.ALWAYS);
         card.state = new Label("ok");
         card.state.getStyleClass().addAll("state-pill", "state-ok");
-        header.getChildren().addAll(name, machine, spacer, card.state);
+        header.getChildren().addAll(name, machine, spacer);
+        if (!"worker-a".equals(worker.id) && !"worker-b".equals(worker.id)) {
+            Button remove = new Button("✕");
+            remove.getStyleClass().add("btn-icon");
+            remove.setTooltip(new Tooltip("Remove this device from the cluster"));
+            remove.setOnAction(e -> removeDevice(worker.id));
+            header.getChildren().add(remove);
+        }
+        header.getChildren().add(card.state);
 
         GridPane metrics = new GridPane();
         metrics.setHgap(8);
