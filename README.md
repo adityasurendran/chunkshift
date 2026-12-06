@@ -354,6 +354,7 @@ curl -s -H "X-ChunkShift-Token: $WORKER_TOKEN" http://PI:8082/status | python -m
 core/                 scheduler, reservations, tick window, DTOs, tests
 proxy-plugin/         Velocity plugin, admin API, dashboard
 worker-plugin/        Paper telemetry, arena, load/reset
+demo-app/             JavaFX desktop demo of placement (reuses core/; no servers)
 scripts/              bootstrap, run, stop, status, benchmark wrappers
 configs/              one-machine and two-machine examples
 tools/bench/          Mineflayer end-to-end + benchmark harness

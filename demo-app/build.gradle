@@ -1,0 +1,23 @@
+plugins {
+    id 'application'
+    id 'org.openjfx.javafxplugin' version '0.1.0'
+}
+
+javafx {
+    version = '21.0.2'
+    modules = ['javafx.controls']
+}
+
+application {
+    mainClass = 'dev.chunkshift.demo.Main'
+    applicationDefaultJvmArgs = ['-Xmx512m']
+}
+
+dependencies {
+    // Reuse the real placement engine rather than reimplementing it.
+    implementation project(':core')
+    implementation 'com.google.code.gson:gson:2.11.0'
+
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+}
