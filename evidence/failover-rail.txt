@@ -107,3 +107,23 @@ restart or standby promotion, re-run:
   python scripts/failover/build_rail.py --pass-file runtime/secrets/rcon.txt
 
 It re-lays the loop and summons a fresh cart in under a second.
+
+## Three offline accounts, one world
+
+Server offline-mode confirmed: velocity online-mode=false,
+force-key-authentication=false, worker-a/worker-b online-mode=false.
+
+Three offline Mineflayer clients joined through the proxy (pinned to worker-a):
+
+  Judge1 -> [ChunkShift] Dungeon session on worker-a (pinned-a)
+  Judge2 -> [ChunkShift] Dungeon session on worker-a (pinned-a)
+  Judge3 -> [ChunkShift] Dungeon session on worker-a (pinned-a)
+  SPAWNED [Judge1, Judge2, Judge3]
+
+  Judge1 pos (0.5,71,8.5) sees_cart (2.800,71.0625,-3.5)
+  Judge2 pos (0.5,71,8.5) sees_cart (2.800,71.0625,-3.5)
+  Judge3 pos (0.5,71,8.5) sees_cart (2.800,71.0625,-3.5)
+  ALL_SEEN 3  CART_MAX_DELTA_BLOCKS 0.000
+
+=> three independent offline accounts, one authoritative world, identical
+   minecart state. Client setup: docs/OFFLINE-CLIENTS.md.
