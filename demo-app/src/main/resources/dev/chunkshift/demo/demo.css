@@ -132,6 +132,17 @@
 }
 .btn-icon:hover { -fx-text-fill: #ff5d5d; }
 
+.pin-header {
+    -fx-background-color: transparent;
+    -fx-text-fill: #7d8ba1;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-padding: 2 4 2 0;
+    -fx-cursor: hand;
+    -fx-border-color: transparent;
+}
+.pin-header:hover { -fx-text-fill: #4cc2ff; }
+
 .pin-item {
     -fx-background-color: #0f1620;
     -fx-text-fill: #c7d2e0;

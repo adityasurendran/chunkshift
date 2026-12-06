@@ -85,6 +85,8 @@ public final class DemoApp extends Application {
     private VBox linkedCardsBox;
     private Label linkedHeader;
     private VBox pinList;
+    private Button pinToggle;
+    private boolean pinExpanded = false;
     private final Gson sessionGson = new Gson();
     private SessionServer sessionServer;
 
@@ -235,11 +237,19 @@ public final class DemoApp extends Application {
         VBox pinPanel = new VBox(6);
         pinPanel.getStyleClass().add("panel");
         pinPanel.setPadding(new Insets(10));
-        Label pinTitle = new Label("Pinned placement — choose a device");
-        pinTitle.getStyleClass().add("panel-title");
+        pinToggle = new Button();
+        pinToggle.getStyleClass().add("pin-header");
+        pinToggle.setMaxWidth(Double.MAX_VALUE);
+        pinToggle.setAlignment(Pos.CENTER_LEFT);
+        pinToggle.setOnAction(e -> {
+            pinExpanded = !pinExpanded;
+            updatePinVisibility();
+        });
         pinList = new VBox(4);
         pinList.setFillWidth(true);
-        pinPanel.getChildren().addAll(pinTitle, pinList);
+        pinList.setVisible(false);
+        pinList.setManaged(false);
+        pinPanel.getChildren().addAll(pinToggle, pinList);
         left.getChildren().add(pinPanel);
 
         baseCardsBox = new VBox(14);
@@ -342,6 +352,19 @@ public final class DemoApp extends Application {
             pinList.getChildren().add(pinButton("Pin → " + worker.label, worker.id,
                     worker.id.equals(current)));
         }
+        updatePinVisibility();
+    }
+
+    private void updatePinVisibility() {
+        if (pinList == null || pinToggle == null) {
+            return;
+        }
+        pinList.setVisible(pinExpanded);
+        pinList.setManaged(pinExpanded);
+        String current = engine.pinnedTarget();
+        String label = current == null ? "Adaptive (auto)" : "pinned → " + current;
+        pinToggle.setText((pinExpanded ? "▾" : "▸") + "  Pinned placement — " + label
+                + (pinExpanded ? "" : "    (click to change)"));
     }
 
     private Button pinButton(String text, String targetId, boolean active) {
